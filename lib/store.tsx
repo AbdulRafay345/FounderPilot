@@ -75,6 +75,40 @@ type PersistedState = {
   marketSignals: MarketSignal[]
 }
 
+function freshPersistedStateForNewAccount(): PersistedState {
+  return {
+    tasks: initialTasks,
+    events: initialEvents,
+    risks: initialRisks,
+    balance: 40000,
+    monthlySpend: 1200,
+    monthlyRevenue: 250,
+    marketSignals: initialSignals,
+  }
+}
+
+/** Merge Firestore doc (may include updatedAt, partial fields) into a safe PersistedState. */
+function sanitizeFirestoreUserState(raw: unknown): PersistedState {
+  const fallback = freshPersistedStateForNewAccount()
+  if (!raw || typeof raw !== "object") return fallback
+  const o = raw as Record<string, unknown>
+  return {
+    tasks: Array.isArray(o.tasks) ? (o.tasks as Task[]) : fallback.tasks,
+    events: Array.isArray(o.events) ? (o.events as Event[]) : fallback.events,
+    risks: Array.isArray(o.risks) ? (o.risks as Risk[]) : fallback.risks,
+    balance: typeof o.balance === "number" && !Number.isNaN(o.balance) ? o.balance : fallback.balance,
+    monthlySpend:
+      typeof o.monthlySpend === "number" && !Number.isNaN(o.monthlySpend) ? o.monthlySpend : fallback.monthlySpend,
+    monthlyRevenue:
+      typeof o.monthlyRevenue === "number" && !Number.isNaN(o.monthlyRevenue)
+        ? o.monthlyRevenue
+        : fallback.monthlyRevenue,
+    marketSignals: Array.isArray(o.marketSignals)
+      ? (o.marketSignals as MarketSignal[])
+      : fallback.marketSignals,
+  }
+}
+
 interface AppState {
   tasks: Task[]
   events: Event[]
@@ -85,6 +119,8 @@ interface AppState {
   user: { uid: string; email?: string | null } | null
   authLoading: boolean
   persistenceMode: "firebase" | "local"
+  /** Set when Firestore read/write fails (often missing rules or wrong project). Cleared on success. */
+  persistenceError: string | null
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -92,6 +128,7 @@ interface AppState {
   resolveRisk: (id: string) => void
   resetState: () => void
   setTasks: (tasks: Task[]) => void
+  setEvents: (events: Event[]) => void
   addEvent: (event: Event) => void
   addTask: (task: Omit<Task, "status">) => void
   setRisks: (risks: Risk[]) => void
@@ -226,6 +263,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AppState["user"]>(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [persistenceMode, setPersistenceMode] = useState<AppState["persistenceMode"]>("local")
+  const [persistenceError, setPersistenceError] = useState<string | null>(null)
 
   const getLocalState = (): PersistedState => {
     const storedTasks = localStorage.getItem("fa_tasks")
@@ -295,6 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!isLoaded) return
     if (!isFirebaseConfigured()) {
       setPersistenceMode("local")
+      setPersistenceError(null)
       setAuthLoading(false)
       return
     }
@@ -304,6 +343,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { auth, db } = getFirebase()
       unsub = onAuthStateChanged(auth, async (fbUser: User | null) => {
         setAuthLoading(true)
+        setPersistenceError(null)
         setUser(fbUser ? { uid: fbUser.uid, email: fbUser.email } : null)
 
         if (!fbUser) {
@@ -316,21 +356,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const stateRef = doc(db, "users", fbUser.uid, "state", "main")
           const snap = await getDoc(stateRef)
           if (snap.exists()) {
-            applyState(snap.data() as PersistedState)
+            applyState(sanitizeFirestoreUserState(snap.data()))
           } else {
-            const seed = getLocalState()
+            // New Firebase account: seed cloud with a fresh template (do not copy another user's localStorage).
+            const seed = freshPersistedStateForNewAccount()
             applyState(seed)
             await setDoc(stateRef, { ...seed, updatedAt: serverTimestamp() }, { merge: true })
           }
           setPersistenceMode("firebase")
-        } catch {
+          setPersistenceError(null)
+        } catch (err) {
+          console.error("[FounderPilot] Firestore user state failed:", err)
           setPersistenceMode("local")
+          setPersistenceError(
+            err instanceof Error
+              ? err.message
+              : "Firestore sync failed. Enable Firestore, deploy rules (see firestore.rules), and ensure the user is allowed to read/write users/{theirUid}/state/main.",
+          )
         } finally {
           setAuthLoading(false)
         }
       })
-    } catch {
+    } catch (err) {
+      console.error("[FounderPilot] Firebase init failed:", err)
       setPersistenceMode("local")
+      setPersistenceError(err instanceof Error ? err.message : "Firebase initialization failed.")
       setAuthLoading(false)
     }
 
@@ -351,8 +401,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const stateRef = doc(db, "users", user.uid, "state", "main")
         const next: PersistedState = { tasks, events, risks, balance, monthlySpend, monthlyRevenue, marketSignals }
         await setDoc(stateRef, { ...next, updatedAt: serverTimestamp() }, { merge: true })
-      } catch {
+        setPersistenceError(null)
+      } catch (err) {
+        console.error("[FounderPilot] Firestore write failed:", err)
         setPersistenceMode("local")
+        setPersistenceError(
+          err instanceof Error ? err.message : "Could not save to Firestore. Check security rules and network.",
+        )
       }
     }, 600)
 
@@ -434,7 +489,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider value={{
       tasks, events, risks, isLoadingIntegrations,
       firebaseConfigured,
-      user, authLoading, persistenceMode,
+      user, authLoading, persistenceMode, persistenceError,
       signIn: signInFn, signUp: signUpFn, signOut: signOutFn,
       completeTask, resolveRisk, resetState,
       addEvent, setEvents, setTasks, addTask, refreshRisks, setRisks, setIsLoadingIntegrations,

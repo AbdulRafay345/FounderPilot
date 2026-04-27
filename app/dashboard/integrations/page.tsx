@@ -3,38 +3,50 @@
 import { useState, useEffect } from "react"
 import { useSession, signIn, signOut } from "next-auth/react"
 import { useAppStore } from "@/lib/store"
+import {
+  githubUsernameStorageKey,
+  integrationsLastFetchedKey,
+  googleSessionMatchesFirebase,
+} from "@/lib/integration-storage"
 import { Button } from "@/components/ui/button"
 import { Mail, Github, Calendar, CheckCircle2, Loader2, RefreshCw, AlertCircle, Zap } from "lucide-react"
 import type { Event } from "@/lib/store"
 
 export default function IntegrationsPage() {
   const { data: session } = useSession()
-  const { setEvents, setIsLoadingIntegrations, isLoadingIntegrations, events } = useAppStore()
+  const { user, setEvents, setIsLoadingIntegrations, isLoadingIntegrations, events } = useAppStore()
 
   // Detect expired/invalid token
   const tokenError = (session as { error?: string })?.error === "RefreshAccessTokenError"
+  const googleMatchesFirebase = googleSessionMatchesFirebase(session, user?.email)
   const [githubUsername, setGithubUsername] = useState("")
   const [savedGithub, setSavedGithub] = useState("")
   const [fetchStatus, setFetchStatus] = useState<Record<string, "idle" | "loading" | "done" | "error">>({})
   const [lastFetched, setLastFetched] = useState<string | null>(null)
 
   useEffect(() => {
-    const saved = localStorage.getItem("fp_github_username")
-    if (saved) { setGithubUsername(saved); setSavedGithub(saved) }
-    const lf = localStorage.getItem("fp_last_fetched")
-    if (lf) setLastFetched(lf)
-  }, [])
+    if (!user?.uid) return
+    const ghKey = githubUsernameStorageKey(user.uid)
+    const lfKey = integrationsLastFetchedKey(user.uid)
+    const saved = localStorage.getItem(ghKey) ?? ""
+    setGithubUsername(saved)
+    setSavedGithub(saved)
+    const lf = localStorage.getItem(lfKey)
+    setLastFetched(lf ?? null)
+    setFetchStatus({})
+  }, [user?.uid])
 
   const setStatus = (key: string, status: "idle" | "loading" | "done" | "error") => {
     setFetchStatus(prev => ({ ...prev, [key]: status }))
   }
 
   const fetchAllIntegrations = async () => {
+    if (!user?.uid) return
     setIsLoadingIntegrations(true)
     const allEvents: Event[] = []
 
-    // --- Gmail + Calendar (need valid Google access token) ---
-    if (session?.accessToken) {
+    // --- Gmail + Calendar (need valid Google access token for *this* Firebase user) ---
+    if (session?.accessToken && googleMatchesFirebase) {
       setStatus("gmail", "loading")
       try {
         const res = await fetch("/api/integrations/gmail", {
@@ -54,7 +66,7 @@ export default function IntegrationsPage() {
         if (res.ok && data.events) { allEvents.push(...data.events); setStatus("calendar", "done") }
         else { console.error("Calendar error:", data.error); setStatus("calendar", "error") }
       } catch (e) { console.error(e); setStatus("calendar", "error") }
-    } else if (session && !session.accessToken) {
+    } else if (session && googleMatchesFirebase && !session.accessToken) {
       // Session exists but no token — need to re-auth with proper scopes
       setStatus("gmail", "error")
       setStatus("calendar", "error")
@@ -79,12 +91,13 @@ export default function IntegrationsPage() {
 
     const now = new Date().toLocaleTimeString()
     setLastFetched(now)
-    localStorage.setItem("fp_last_fetched", now)
+    localStorage.setItem(integrationsLastFetchedKey(user.uid), now)
     setIsLoadingIntegrations(false)
   }
 
   const saveGithub = () => {
-    localStorage.setItem("fp_github_username", githubUsername)
+    if (!user?.uid) return
+    localStorage.setItem(githubUsernameStorageKey(user.uid), githubUsername)
     setSavedGithub(githubUsername)
   }
 
@@ -100,25 +113,52 @@ export default function IntegrationsPage() {
     <div className="max-w-2xl mx-auto font-sans">
       <div className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Integrations</h1>
-        <p className="text-sm text-gray-500 mt-1">Connect your tools to pull real data into the Chaos Stream.</p>
+        <p className="text-sm text-gray-500 mt-1">
+          Connect your tools to pull real data into the Chaos Stream. GitHub username is saved per Firebase account. For
+          Google / Gmail, use the <strong>same Google account email</strong> as your Firebase login, and set{" "}
+          <code className="text-xs">NEXTAUTH_URL</code> plus the Google OAuth redirect URI (see README). If Gmail never
+          loads, check the browser console and that the Gmail API is enabled for your Google Cloud project.
+        </p>
       </div>
 
       {/* Token expired warning */}
-      {tokenError && (
+      {tokenError && session && googleMatchesFirebase && (
         <div className="mb-4 flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-500" />
           <div>
             <p className="font-medium">Session expired</p>
             <p className="text-xs mt-0.5 text-red-700">Your Google token expired and could not be refreshed. Disconnect and reconnect to continue.</p>
           </div>
-          <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={() => signIn("google")}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto shrink-0"
+            onClick={() => signIn("google", {}, { prompt: "consent" })}
+          >
             Reconnect
           </Button>
         </div>
       )}
 
+      {session && !googleMatchesFirebase && (
+        <div className="mb-4 flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-900">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+          <div className="flex-1">
+            <p className="font-medium">Different Google account</p>
+            <p className="text-xs mt-0.5 text-amber-800">
+              You’re signed into FounderPilot as <span className="font-medium">{user?.email}</span> but Google is{" "}
+              <span className="font-medium">{session.user?.email}</span>. Disconnect and connect the Google account that
+              matches this founder (or use another FounderPilot login).
+            </p>
+          </div>
+          <Button size="sm" variant="outline" className="shrink-0" onClick={() => signOut({ redirect: false })}>
+            Disconnect Google
+          </Button>
+        </div>
+      )}
+
       {/* Re-auth warning */}
-      {session && !session.accessToken && !tokenError && (
+      {session && googleMatchesFirebase && !session.accessToken && !tokenError && (
         <div className="mb-4 flex items-start gap-3 bg-yellow-50 border border-yellow-200 rounded-xl p-4 text-sm text-yellow-800">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-500" />
           <div>
@@ -144,18 +184,20 @@ export default function IntegrationsPage() {
             <div className="flex items-center gap-2">
               {statusIcon("gmail")}
               {statusIcon("calendar")}
-              {session ? (
+              {session && googleMatchesFirebase ? (
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-green-600 font-medium flex items-center gap-1">
                     <CheckCircle2 className="h-3.5 w-3.5" /> {session.user?.email}
                   </span>
-                  <Button variant="outline" size="sm" onClick={() => signOut()}>Disconnect</Button>
+                  <Button variant="outline" size="sm" onClick={() => signOut({ redirect: false })}>
+                    Disconnect
+                  </Button>
                 </div>
               ) : (
                 <Button
                   size="sm"
                   className="bg-black text-white hover:bg-gray-800"
-                  onClick={() => signIn("google")}
+                  onClick={() => signIn("google", {}, { prompt: "consent" })}
                 >
                   Connect Google
                 </Button>
@@ -228,7 +270,10 @@ export default function IntegrationsPage() {
           </div>
           <Button
             onClick={fetchAllIntegrations}
-            disabled={isLoadingIntegrations || (!session && !savedGithub)}
+            disabled={
+              isLoadingIntegrations ||
+              ((!session?.accessToken || !googleMatchesFirebase) && !savedGithub)
+            }
             className="bg-black text-white hover:bg-gray-800 gap-2"
           >
             {isLoadingIntegrations ? (

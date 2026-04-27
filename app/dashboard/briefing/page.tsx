@@ -3,13 +3,15 @@
 import { useState, useEffect } from "react"
 import { useSession } from "next-auth/react"
 import { useAppStore } from "@/lib/store"
+import { googleSessionMatchesFirebase } from "@/lib/integration-storage"
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Zap, CheckCircle2, Loader2, Sparkles, RefreshCw, AlertTriangle, Brain, Send, Link as LinkIcon } from "lucide-react"
 import type { Task, Risk } from "@/lib/store"
 
 export default function BriefingPage() {
   const { data: session } = useSession()
-  const { tasks, events, risks, completeTask, setTasks, setRisks, resetState } = useAppStore()
+  const { user, tasks, events, risks, completeTask, setTasks, setRisks, resetState } = useAppStore()
+  const googleOk = googleSessionMatchesFirebase(session, user?.email)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isAIMode, setIsAIMode] = useState(false)
@@ -189,7 +191,7 @@ export default function BriefingPage() {
   const handleSend = async (task: Task) => {
     const isEmailTask = task.type === "email" || task.type === "followup"
 
-    if (isEmailTask && task.emailMeta?.toEmail && session?.accessToken && task.draft) {
+    if (isEmailTask && task.emailMeta?.toEmail && session?.accessToken && googleOk && task.draft) {
       setSendingId(task.id)
       setError(null)
       try {
@@ -233,7 +235,7 @@ export default function BriefingPage() {
       if (isEmailTask) {
         const missing = []
         if (!task.emailMeta?.toEmail) missing.push("recipient email")
-        if (!session?.accessToken) missing.push("Google session")
+        if (!session?.accessToken || !googleOk) missing.push("Google session (same account as FounderPilot)")
         if (!task.draft) missing.push("draft text")
         if (missing.length > 0) {
           setError(`Cannot auto-send: missing ${missing.join(", ")}. Email marked as done locally only.`)
@@ -303,9 +305,9 @@ export default function BriefingPage() {
           <Brain className="h-4 w-4 shrink-0 text-gray-500" />
           <span>
             <strong>Grok AI-analysed</strong> from {events.length} live events.
-            {session?.accessToken
+            {session?.accessToken && googleOk
               ? " Email replies will be sent directly from your Gmail."
-              : " Connect Google on Integrations to enable auto-send."}
+              : " Connect Google on Integrations (same email as this account) to enable auto-send."}
           </span>
         </div>
       )}
@@ -347,7 +349,8 @@ export default function BriefingPage() {
 
           {!isGenerating && pendingTasks.map((task, index) => {
             const isEmailTask = task.type === "email" || task.type === "followup"
-            const canAutoSend = isEmailTask && !!task.emailMeta?.toEmail && !!session?.accessToken && !!task.draft
+            const canAutoSend =
+              isEmailTask && !!task.emailMeta?.toEmail && !!session?.accessToken && googleOk && !!task.draft
             const isSending = sendingId === task.id
             const wasSent = sentIds.has(task.id)
 
@@ -387,7 +390,7 @@ export default function BriefingPage() {
                     {isEmailTask && !canAutoSend && (
                       <p className="text-xs text-orange-400 mt-1">
                         {!task.emailMeta?.toEmail && "⚠ No recipient — re-fetch integrations to reload email metadata. "}
-                        {!session?.accessToken && "⚠ Not signed in with Google. "}
+                        {(!session?.accessToken || !googleOk) && "⚠ Connect Google (same email as this account) on Integrations. "}
                         {!task.draft && "⚠ No draft text. "}
                       </p>
                     )}

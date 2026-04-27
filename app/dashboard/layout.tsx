@@ -32,12 +32,12 @@ import {
   SidebarTrigger,
   SidebarInset,
 } from "@/components/ui/sidebar"
-import { AuthSessionProvider } from "@/components/session-provider"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import VoiceRecorder from "@/components/voice-recorder"
 import { Button } from "@/components/ui/button"
 import { useAppStore } from "@/lib/store"
+import { GoogleLinkingLoader } from "@/components/google-linking-loader"
 
 const data = {
   navMain: [
@@ -113,11 +113,9 @@ export default function DashboardLayout({
   children: React.ReactNode
 }) {
   return (
-    <AuthSessionProvider>
-      <DashboardAuthGuard>
-        <DashboardShell>{children}</DashboardShell>
-      </DashboardAuthGuard>
-    </AuthSessionProvider>
+    <DashboardAuthGuard>
+      <DashboardShell>{children}</DashboardShell>
+    </DashboardAuthGuard>
   )
 }
 
@@ -166,6 +164,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider>
+      <GoogleLinkingLoader />
       <Sidebar variant="inset" className="bg-white border-r border-gray-200">
         <SidebarHeader className="h-16 flex items-center justify-center px-4 border-b border-gray-200 bg-white">
           <Link href="/" className="flex items-center gap-2 font-bold text-lg text-gray-900">
@@ -242,9 +241,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="flex-1 overflow-auto bg-gray-50 p-4 md:p-8">
-          {children}
-        </main>
+            <main className="flex-1 overflow-auto bg-gray-50 p-4 md:p-8">
+              {children}
+            </main>
       </SidebarInset>
     </SidebarProvider>
   )

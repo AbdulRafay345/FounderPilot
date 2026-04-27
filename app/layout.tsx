@@ -5,7 +5,7 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import Script from "next/script"
 import FloatingBookDemo from "@/components/floating-book-demo"
-import { AppProvider } from "@/lib/store"
+import { AppProviders } from "@/components/app-providers"
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -85,7 +85,7 @@ export default function RootLayout({
       </head>
       <body className={`${outfit.variable} ${outfit.className}`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          <AppProvider>{children}</AppProvider>
+          <AppProviders>{children}</AppProviders>
           <FloatingBookDemo />
         </ThemeProvider>
 

@@ -6,23 +6,25 @@ import { Calendar as CalendarIcon, Clock, MapPin, Users, Loader2, AlertCircle, P
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAppStore } from "@/lib/store"
+import { googleSessionMatchesFirebase } from "@/lib/integration-storage"
 
 export default function CalendarPage() {
   const { data: session } = useSession()
-  const { events, setEvents } = useAppStore()
+  const { user, events, setEvents } = useAppStore()
+  const googleOk = googleSessionMatchesFirebase(session, user?.email)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const calendarEvents = events.filter(e => e.source === "calendar")
 
   useEffect(() => {
-    if (session?.accessToken && calendarEvents.length === 0) {
+    if (session?.accessToken && googleOk && calendarEvents.length === 0) {
       fetchCalendar()
     }
-  }, [session])
+  }, [session, googleOk, calendarEvents.length])
 
   const fetchCalendar = async () => {
-    if (!session?.accessToken) return
+    if (!session?.accessToken || !googleOk) return
     setLoading(true)
     setError(null)
     try {
@@ -58,7 +60,7 @@ export default function CalendarPage() {
           <p className="text-gray-500 mt-1">Manage your schedule and prepare for upcoming high-stakes meetings.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={fetchCalendar} disabled={loading || !session?.accessToken}>
+          <Button variant="outline" size="sm" onClick={fetchCalendar} disabled={loading || !session?.accessToken || !googleOk}>
             {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CalendarIcon className="h-4 w-4 mr-2" />}
             Sync Google
           </Button>
@@ -68,7 +70,7 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      {!session?.accessToken && (
+      {(!session?.accessToken || !googleOk) && (
         <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl flex items-start gap-3 text-sm text-blue-800">
           <AlertCircle className="h-5 w-5 shrink-0" />
           <div>

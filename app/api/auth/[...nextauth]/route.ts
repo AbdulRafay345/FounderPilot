@@ -68,19 +68,24 @@ const handler = NextAuth({
       }
 
       // Token still valid — return as-is
-      if (Date.now() < (token.accessTokenExpires as number)) {
+      const expiresAt = token.accessTokenExpires as number | undefined
+      if (typeof expiresAt === "number" && !Number.isNaN(expiresAt) && Date.now() < expiresAt) {
         return token
       }
 
-      // Token expired — refresh it
-      return refreshAccessToken(token)
+      // Missing / expired access token — refresh when we have a refresh token
+      if (token.refreshToken) {
+        return refreshAccessToken(token)
+      }
+
+      return token
     },
 
     async session({ session, token }) {
       session.accessToken = token.accessToken as string
       // Expose refresh error to client so UI can prompt re-auth
       if (token.error) {
-        (session as Record<string, unknown>).error = token.error
+        ;(session as unknown as { error?: string }).error = token.error as string
       }
       return session
     },

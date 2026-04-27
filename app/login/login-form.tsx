@@ -10,7 +10,7 @@ import { useAppStore } from "@/lib/store"
 
 export function LoginForm() {
   const router = useRouter()
-  const { signIn, authLoading, firebaseConfigured, persistenceMode, user } = useAppStore()
+  const { signIn, authLoading, firebaseConfigured, user } = useAppStore()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
@@ -23,11 +23,8 @@ export function LoginForm() {
     }
   }, [authLoading, user, router])
 
-  // Use env-based config, not persistenceMode: "firebase" only applies *after* a successful Firestore sync while logged in.
   const canSignInWithFirebase = firebaseConfigured
   const showLocalFallbackBanner = !firebaseConfigured
-  const showFirestoreDegraded =
-    firebaseConfigured && !!user && persistenceMode === "local"
 
   if (!authLoading && user) {
     return (
@@ -62,11 +59,6 @@ export function LoginForm() {
               Firebase isn’t configured. Add <code className="text-xs">NEXT_PUBLIC_FIREBASE_*</code> to{" "}
               <code className="text-xs">.env.local</code> (see <code className="text-xs">.env.example</code>), restart{" "}
               <code className="text-xs">npm run dev</code>. The dashboard requires signing in with Firebase.
-            </div>
-          )}
-          {showFirestoreDegraded && (
-            <div className="mt-4 p-3 bg-amber-50 border border-amber-100 rounded-md text-sm text-amber-900 text-center">
-              Signed in, but cloud sync failed—using local backup. Check Firestore rules and your network.
             </div>
           )}
         </div>

@@ -74,6 +74,8 @@ A daily decision list with pre-drafted responses.
 
    Optional (recommended for “real” auth + cloud persistence):
    - Set the `NEXT_PUBLIC_FIREBASE_*` variables to enable **Firebase Auth + Firestore**.
+   - In Firebase Console: enable **Firestore (Native mode)**, then publish the rules file **`firestore.rules`** from this repo so each user can read/write `users/{uid}/...`.
+   - For **Google / Gmail**: set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NEXTAUTH_SECRET`, and **`NEXTAUTH_URL`** (e.g. `http://localhost:3000` in dev). In Google Cloud Console, add the redirect URI `http://localhost:3000/api/auth/callback/google` (and your production callback). Connect Google with the **same email** as your Firebase account.
    - If Firebase isn’t configured or is unavailable, the app automatically falls back to `localStorage` demo mode.
 
 4. **Run development server:**

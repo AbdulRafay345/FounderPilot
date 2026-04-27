@@ -12,7 +12,8 @@ import {
   Bot,
   Globe,
   ListTodo,
-  CalendarDays
+  CalendarDays,
+  CircleDollarSign
 } from "lucide-react"
 
 import {
@@ -83,6 +84,11 @@ const data = {
       title: "Billing",
       url: "#",
       icon: CreditCard,
+    },
+    {
+      title: "Finances",
+      url: "/dashboard/finances",
+      icon: CircleDollarSign,
     },
     {
       title: "Settings",

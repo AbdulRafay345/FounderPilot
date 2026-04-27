@@ -60,6 +60,12 @@ interface AppState {
   addTask: (task: Omit<Task, "status">) => void
   setRisks: (risks: Risk[]) => void
   setIsLoadingIntegrations: (v: boolean) => void
+  balance: number
+  monthlySpend: number
+  monthlyRevenue: number
+  setBalance: (v: number) => void
+  setMonthlySpend: (v: number) => void
+  setMonthlyRevenue: (v: number) => void
 }
 
 const initialTasks: Task[] = [
@@ -155,6 +161,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [risks, setRisks] = useState<Risk[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
   const [isLoadingIntegrations, setIsLoadingIntegrations] = useState(false)
+  const [balance, setBalance] = useState(40000)
+  const [monthlySpend, setMonthlySpend] = useState(1200)
+  const [monthlyRevenue, setMonthlyRevenue] = useState(0)
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -170,7 +179,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTasks(initialTasks)
       setEvents(initialEvents)
       setRisks(initialRisks)
+      setBalance(40000)
+      setMonthlySpend(1200)
+      setMonthlyRevenue(250) // Some initial revenue
     }
+    
+    // Load financial data from localStorage
+    const storedBalance = localStorage.getItem("fa_balance")
+    const storedSpend = localStorage.getItem("fa_spend")
+    const storedRevenue = localStorage.getItem("fa_revenue")
+    
+    if (storedBalance) setBalance(Number(storedBalance))
+    if (storedSpend) setMonthlySpend(Number(storedSpend))
+    if (storedRevenue) setMonthlyRevenue(Number(storedRevenue))
+    
     setIsLoaded(true)
   }, [])
 
@@ -180,8 +202,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("fa_tasks", JSON.stringify(tasks))
       localStorage.setItem("fa_events", JSON.stringify(events))
       localStorage.setItem("fa_risks", JSON.stringify(risks))
+      localStorage.setItem("fa_balance", balance.toString())
+      localStorage.setItem("fa_spend", monthlySpend.toString())
+      localStorage.setItem("fa_revenue", monthlyRevenue.toString())
     }
-  }, [tasks, events, risks, isLoaded])
+  }, [tasks, events, risks, balance, monthlySpend, monthlyRevenue, isLoaded])
 
   const completeTask = (id: string) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: "completed" } : t)))
@@ -221,7 +246,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider value={{
       tasks, events, risks, isLoadingIntegrations,
       completeTask, resolveRisk, resetState,
-      addEvent, setEvents, setTasks, addTask, setRisks, setIsLoadingIntegrations
+      addEvent, setEvents, setTasks, addTask, setRisks, setIsLoadingIntegrations,
+      balance, monthlySpend, monthlyRevenue, setBalance, setMonthlySpend, setMonthlyRevenue
     }}>
       {children}
     </AppContext.Provider>

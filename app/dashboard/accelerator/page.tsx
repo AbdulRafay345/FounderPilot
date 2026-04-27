@@ -12,15 +12,26 @@ import {
   TrendingUp,
   BrainCircuit
 } from "lucide-react"
+import { useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAppStore } from "@/lib/store"
 import { toast } from "sonner"
 
 export default function AcceleratorPage() {
-  const { balance, monthlySpend, monthlyRevenue, tasks, events } = useAppStore()
+  const { balance, monthlySpend, monthlyRevenue, tasks, events, risks } = useAppStore()
   const [isGenerating, setIsGenerating] = useState(false)
   const [draft, setDraft] = useState<Record<string, string> | null>(null)
+
+  // Calculate real context score (0-100)
+  const contextScore = useMemo(() => {
+    let score = 0
+    if (balance !== 40000) score += 30 // Bank statement uploaded
+    if (events.length > 4) score += 20 // Real events pulled
+    if (risks.some(r => r.id.startsWith("ai-r"))) score += 30 // AI Risks generated
+    if (tasks.some(t => t.id.startsWith("manual") || t.id.startsWith("voice"))) score += 20 // Manual/Voice tasks
+    return Math.min(100, score)
+  }, [balance, events, risks, tasks])
 
   const handleGenerate = async () => {
     setIsGenerating(true)
@@ -38,18 +49,23 @@ export default function AcceleratorPage() {
           context: { tasks, events, risks: [] }
         }),
       })
+      
+      if (!res.ok) throw new Error("API call failed")
+      
       const data = await res.json()
+      const reply = data.reply || "No response from AI advisor."
       
       // Split response into sections for the demo
       setDraft({
         "What is your company going to make?": "FounderPilot: An AI-native operational brain for early-stage founders that turns 'chaos' into execution.",
-        "How much progress have you made?": data.reply.slice(0, 300) + "...",
-        "What is your burn rate and revenue?": `Currently at $${monthlyRevenue} MRR with a lean burn of $${monthlySpend}. We have $${balance} in the bank (pre-seed).`,
+        "How much progress have you made?": reply.length > 300 ? reply.slice(0, 300) + "..." : reply,
+        "What is your burn rate and revenue?": `Currently at $${monthlyRevenue} MRR with a lean burn of $${monthlySpend}. We have $${balance.toLocaleString()} in the bank (pre-seed).`,
         "Why are you the right team?": "We are two founders doing the work of ten, building the exact tool we needed to survive our own growth."
       })
       toast.success("YC Application Draft Generated!")
     } catch (err) {
-      toast.error("Failed to generate draft")
+      console.error("Draft generation error:", err)
+      toast.error("Failed to generate draft. Please check your GROQ_API_KEY.")
     } finally {
       setIsGenerating(false)
     }
@@ -130,9 +146,11 @@ export default function AcceleratorPage() {
           ))}
           
           <div className="flex justify-center pt-8">
-            <div className="bg-green-50 border border-green-100 rounded-full px-6 py-3 flex items-center gap-3 shadow-sm">
-              <CheckCircle2 className="h-5 w-5 text-green-500" />
-              <span className="text-sm font-bold text-green-700">App 85% Complete • Context verified by FounderPilot AI</span>
+            <div className={`bg-${contextScore > 70 ? 'green' : 'yellow'}-50 border border-${contextScore > 70 ? 'green' : 'yellow'}-100 rounded-full px-6 py-3 flex items-center gap-3 shadow-sm`}>
+              <CheckCircle2 className={`h-5 w-5 text-${contextScore > 70 ? 'green' : 'yellow'}-500`} />
+              <span className={`text-sm font-bold text-${contextScore > 70 ? 'green' : 'yellow'}-700`}>
+                App {contextScore}% Contextualized • {contextScore > 70 ? 'High conviction' : 'Medium conviction'}
+              </span>
             </div>
           </div>
         </div>

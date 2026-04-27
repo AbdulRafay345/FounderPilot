@@ -68,6 +68,7 @@ interface AppState {
   addEvent: (event: Event) => void
   addTask: (task: Omit<Task, "status">) => void
   setRisks: (risks: Risk[]) => void
+  refreshRisks: () => Promise<void>
   setIsLoadingIntegrations: (v: boolean) => void
   balance: number
   monthlySpend: number
@@ -266,6 +267,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTasks((prev) => [{ ...task, status: "pending" }, ...prev])
   }
 
+  const refreshRisks = async () => {
+    try {
+      const res = await fetch("/api/ai/risks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ events }),
+      })
+      const data = await res.json()
+      if (data.risks) {
+        setRisks(data.risks.map((r: any) => ({ ...r, resolved: false })))
+      }
+    } catch (err) {
+      console.error("Failed to refresh risks:", err)
+    }
+  }
+
   const addMarketSignal = (signal: MarketSignal) => {
     setMarketSignals((prev) => [signal, ...prev])
   }
@@ -285,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider value={{
       tasks, events, risks, isLoadingIntegrations,
       completeTask, resolveRisk, resetState,
-      addEvent, setEvents, setTasks, addTask, setRisks, setIsLoadingIntegrations,
+      addEvent, setEvents, setTasks, addTask, refreshRisks, setRisks, setIsLoadingIntegrations,
       balance, monthlySpend, monthlyRevenue, setBalance, setMonthlySpend, setMonthlyRevenue,
       marketSignals, addMarketSignal
     }}>

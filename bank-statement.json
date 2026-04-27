@@ -1,0 +1,21 @@
+{
+  "account_holder": "Paul & Sam Inc.",
+  "statement_date": "2026-04-27",
+  "currency": "USD",
+  "current_balance": 38450.25,
+  "last_month_spend": 1420.50,
+  "last_month_revenue": 850.00,
+  "anomalies_detected": [
+    {
+      "date": "2026-04-24",
+      "amount": 420.00,
+      "description": "AWS Cloud Service (Unexpected Peak)",
+      "type": "spike"
+    }
+  ],
+  "categories": [
+    { "name": "AI APIs", "amount": 980 },
+    { "name": "Cloud Infra", "amount": 320 },
+    { "name": "Marketing", "amount": 120.50 }
+  ]
+}

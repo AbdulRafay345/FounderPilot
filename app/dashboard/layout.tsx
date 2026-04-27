@@ -13,7 +13,8 @@ import {
   Globe,
   ListTodo,
   CalendarDays,
-  CircleDollarSign
+  CircleDollarSign,
+  Rocket
 } from "lucide-react"
 
 import {
@@ -73,6 +74,11 @@ const data = {
       title: "Market Intelligence",
       url: "/dashboard/intelligence",
       icon: Globe,
+    },
+    {
+      title: "Accelerator Copilot",
+      url: "/dashboard/accelerator",
+      icon: Rocket,
     },
   ],
   navSecondary: [

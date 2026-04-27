@@ -1,0 +1,10 @@
+[33mffefef6[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m HEAD@{0}: Branch: renamed refs/heads/clean-main to refs/heads/main
+[33mffefef6[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m)[m HEAD@{2}: commit (initial): Initial commit (clean history)
+[33md239096[m[33m ([m[1;31morigin/work[m[33m, [m[1;32mwork[m[33m)[m HEAD@{3}: checkout: moving from main to work
+[33md239096[m[33m ([m[1;31morigin/work[m[33m, [m[1;32mwork[m[33m)[m HEAD@{4}: commit: Docs +Readme Fixes
+[33me0fb85f[m HEAD@{5}: commit: Footer + Header fixes
+[33mff8c1fb[m HEAD@{6}: commit: Basic Modifications for UI and Fixes for dep
+[33mf8412f8[m HEAD@{7}: commit: fix: sync lockfile with package.json
+[33m5c8c081[m HEAD@{8}: commit: Changes for deployment issues + docs
+[33m405f68f[m HEAD@{9}: Branch: renamed refs/heads/master to refs/heads/main
+[33m405f68f[m HEAD@{11}: commit (initial): UI Init and basic working

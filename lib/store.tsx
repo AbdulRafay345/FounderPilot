@@ -1,0 +1,195 @@
+"use client"
+
+import React, { createContext, useContext, useState, useEffect, ReactNode } from "react"
+import { AlertCircle, CheckCircle2, Clock, Mail, Github, CreditCard } from "lucide-react"
+
+// Types
+export type Task = {
+  id: string
+  title: string
+  description: string
+  draft?: string
+  status: "pending" | "completed"
+  type: "email" | "rollback" | "pause" | "followup"
+}
+
+export type Event = {
+  id: string
+  source: string
+  icon: string
+  title: string
+  time: string
+  description: string
+  type: "alert" | "warning" | "error" | "success"
+}
+
+export type Risk = {
+  id: string
+  level: "critical" | "warning" | "ok"
+  title: string
+  description: string
+  resolved: boolean
+}
+
+interface AppState {
+  tasks: Task[]
+  events: Event[]
+  risks: Risk[]
+  completeTask: (id: string) => void
+  resolveRisk: (id: string) => void
+  resetState: () => void
+}
+
+const initialTasks: Task[] = [
+  {
+    id: "t1",
+    title: "Reply to Sarah (Sequoia)",
+    description: "She requested retention metrics 2 hours ago. This is a hot lead for the Seed round.",
+    draft: "Hi Sarah, attached are the retention metrics. Our M3 retention improved to 84%...",
+    status: "pending",
+    type: "email"
+  },
+  {
+    id: "t2",
+    title: "Fix Main Branch Deployment",
+    description: "Customers cannot sign up. The Auth component failed during the last commit.",
+    status: "pending",
+    type: "rollback"
+  },
+  {
+    id: "t3",
+    title: "Follow up lead (Jason)",
+    description: "Lead from ACME Corp has been cold for 3 days after viewing pricing page.",
+    draft: "Hey Jason, noticing you checked out the pro plan. Any questions I can answer?",
+    status: "pending",
+    type: "followup"
+  },
+  {
+    id: "t4",
+    title: "Send onboarding email",
+    description: "Customer 'TechGrowth' signed up but hasn't connected any integrations in 24 hours.",
+    status: "pending",
+    type: "email"
+  },
+  {
+    id: "t5",
+    title: "Review Cloud Costs",
+    description: "AWS spending anomaly detected. Recommend pausing the heavy data-processing cron job.",
+    status: "pending",
+    type: "pause"
+  }
+]
+
+const initialEvents: Event[] = [
+  {
+    id: "e1",
+    source: "stripe",
+    icon: "CreditCard",
+    title: "Stripe Alert",
+    time: "10m ago",
+    description: "AWS Cloud bill spike detected: $450 projected over budget this month.",
+    type: "alert"
+  },
+  {
+    id: "e2",
+    source: "gmail",
+    icon: "Mail",
+    title: "Gmail (Investor)",
+    time: "2h ago",
+    description: "Sarah from Sequoia asked for the latest retention metrics. No reply sent yet.",
+    type: "warning"
+  },
+  {
+    id: "e3",
+    source: "github",
+    icon: "Github",
+    title: "GitHub Actions",
+    time: "3h ago",
+    description: "Production deployment failed on main branch. Error in Auth component.",
+    type: "error"
+  },
+  {
+    id: "e4",
+    source: "zendesk",
+    icon: "CheckCircle2",
+    title: "Zendesk",
+    time: "5h ago",
+    description: "3 customer support tickets resolved by team.",
+    type: "success"
+  }
+]
+
+const initialRisks: Risk[] = [
+  { id: "r1", level: "critical", title: "Deployment Broken", description: "Affects new signups", resolved: false },
+  { id: "r2", level: "warning", title: "Investor Overdue", description: "Sequoia follow-up", resolved: false },
+  { id: "r3", level: "ok", title: "Customer Health", description: "No silent drop-offs", resolved: false }
+]
+
+const AppContext = createContext<AppState | undefined>(undefined)
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [events, setEvents] = useState<Event[]>([])
+  const [risks, setRisks] = useState<Risk[]>([])
+  const [isLoaded, setIsLoaded] = useState(false)
+
+  // Load from localStorage on mount
+  useEffect(() => {
+    const storedTasks = localStorage.getItem("fa_tasks")
+    const storedEvents = localStorage.getItem("fa_events")
+    const storedRisks = localStorage.getItem("fa_risks")
+
+    if (storedTasks && storedEvents && storedRisks) {
+      setTasks(JSON.parse(storedTasks))
+      setEvents(JSON.parse(storedEvents))
+      setRisks(JSON.parse(storedRisks))
+    } else {
+      setTasks(initialTasks)
+      setEvents(initialEvents)
+      setRisks(initialRisks)
+    }
+    setIsLoaded(true)
+  }, [])
+
+  // Save to localStorage when state changes
+  useEffect(() => {
+    if (isLoaded) {
+      localStorage.setItem("fa_tasks", JSON.stringify(tasks))
+      localStorage.setItem("fa_events", JSON.stringify(events))
+      localStorage.setItem("fa_risks", JSON.stringify(risks))
+    }
+  }, [tasks, events, risks, isLoaded])
+
+  const completeTask = (id: string) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: "completed" } : t)))
+    // If the task relates to a risk, we can auto-resolve the risk for demo purposes
+    if (id === "t1") resolveRisk("r2") // Investor overdue
+    if (id === "t2") resolveRisk("r1") // Deployment broken
+  }
+
+  const resolveRisk = (id: string) => {
+    setRisks((prev) => prev.map((r) => (r.id === id ? { ...r, resolved: true } : r)))
+  }
+
+  const resetState = () => {
+    setTasks(initialTasks)
+    setEvents(initialEvents)
+    setRisks(initialRisks)
+  }
+
+  if (!isLoaded) return null // Prevent hydration mismatch
+
+  return (
+    <AppContext.Provider value={{ tasks, events, risks, completeTask, resolveRisk, resetState }}>
+      {children}
+    </AppContext.Provider>
+  )
+}
+
+export function useAppStore() {
+  const context = useContext(AppContext)
+  if (context === undefined) {
+    throw new Error("useAppStore must be used within an AppProvider")
+  }
+  return context
+}

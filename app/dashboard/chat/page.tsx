@@ -24,7 +24,7 @@ export default function ChatPage() {
     {
       role: "assistant",
       content:
-        "Hi! I'm FounderPilot AI — I have full context of your Chaos Stream, pending tasks, and active risks. Ask me anything about your startup's current situation.",
+        "Hi! I'm FounderPilot — powered by Groq (Llama 3.3). I have full context of your Chaos Stream, pending tasks, and active risks. Ask me anything about your startup's current situation.",
     },
   ])
   const [input, setInput] = useState("")
@@ -64,7 +64,7 @@ export default function ChatPage() {
         ...prev,
         {
           role: "assistant",
-          content: `⚠️ ${message}. Make sure \`GEMINI_API_KEY\` is set in your \`.env.local\`.`,
+          content: `⚠️ ${message}. Make sure \`XAI_API_KEY\` is set in your \`.env.local\`.`,
         },
       ])
     } finally {
@@ -141,7 +141,7 @@ export default function ChatPage() {
             </div>
             <div className="bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin text-purple-500" />
-              <span className="text-sm text-gray-400">Gemini is thinking…</span>
+              <span className="text-sm text-gray-400">Groq is thinking…</span>
             </div>
           </div>
         )}

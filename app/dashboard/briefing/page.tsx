@@ -52,10 +52,9 @@ export default function BriefingPage() {
       })
       const data = await res.json()
 
-      // Quota exceeded — fall back to local analysis silently
-      if (!res.ok || data.quotaExceeded) {
+      if (!res.ok) {
         const msg = data.error || ""
-        if (data.quotaExceeded || msg.includes("429") || msg.includes("quota") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("Too Many")) {
+        if (data.quotaExceeded || msg.includes("credits") || msg.includes("429")) {
           generateLocalBriefing()
           return
         }
@@ -84,7 +83,8 @@ export default function BriefingPage() {
       setIsAIMode(true)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Something went wrong"
-      if (message.includes("quota") || message.includes("429") || message.includes("RESOURCE_EXHAUSTED") || message.includes("Too Many")) {
+      // Fall back to local analysis if Grok is unavailable
+      if (message.includes("credits") || message.includes("permission") || message.includes("429") || message.includes("quota")) {
         generateLocalBriefing()
       } else {
         setError(message)
@@ -302,7 +302,7 @@ export default function BriefingPage() {
         <div className="mb-6 flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700">
           <Brain className="h-4 w-4 shrink-0 text-gray-500" />
           <span>
-            <strong>AI-analysed</strong> from {events.length} live events.
+            <strong>Grok AI-analysed</strong> from {events.length} live events.
             {session?.accessToken
               ? " Email replies will be sent directly from your Gmail."
               : " Connect Google on Integrations to enable auto-send."}

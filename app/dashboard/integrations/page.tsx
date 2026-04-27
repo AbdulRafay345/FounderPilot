@@ -10,6 +10,9 @@ import type { Event } from "@/lib/store"
 export default function IntegrationsPage() {
   const { data: session } = useSession()
   const { setEvents, setIsLoadingIntegrations, isLoadingIntegrations, events } = useAppStore()
+
+  // Detect expired/invalid token
+  const tokenError = (session as { error?: string })?.error === "RefreshAccessTokenError"
   const [githubUsername, setGithubUsername] = useState("")
   const [savedGithub, setSavedGithub] = useState("")
   const [fetchStatus, setFetchStatus] = useState<Record<string, "idle" | "loading" | "done" | "error">>({})
@@ -100,8 +103,22 @@ export default function IntegrationsPage() {
         <p className="text-sm text-gray-500 mt-1">Connect your tools to pull real data into the Chaos Stream.</p>
       </div>
 
+      {/* Token expired warning */}
+      {tokenError && (
+        <div className="mb-4 flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-500" />
+          <div>
+            <p className="font-medium">Session expired</p>
+            <p className="text-xs mt-0.5 text-red-700">Your Google token expired and could not be refreshed. Disconnect and reconnect to continue.</p>
+          </div>
+          <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={() => signIn("google")}>
+            Reconnect
+          </Button>
+        </div>
+      )}
+
       {/* Re-auth warning */}
-      {session && !session.accessToken && (
+      {session && !session.accessToken && !tokenError && (
         <div className="mb-4 flex items-start gap-3 bg-yellow-50 border border-yellow-200 rounded-xl p-4 text-sm text-yellow-800">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-yellow-500" />
           <div>

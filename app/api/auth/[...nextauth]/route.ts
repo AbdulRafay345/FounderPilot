@@ -1,6 +1,36 @@
 import NextAuth from "next-auth"
 import GoogleProvider from "next-auth/providers/google"
 
+async function refreshAccessToken(token: Record<string, unknown>) {
+  try {
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID!,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET!,
+        grant_type: "refresh_token",
+        refresh_token: token.refreshToken as string,
+      }),
+    })
+
+    const refreshed = await res.json()
+    if (!res.ok) throw refreshed
+
+    return {
+      ...token,
+      accessToken: refreshed.access_token,
+      // New expiry: current time + expires_in seconds (usually 3600)
+      accessTokenExpires: Date.now() + (refreshed.expires_in ?? 3600) * 1000,
+      // Keep old refresh token if a new one wasn't returned
+      refreshToken: refreshed.refresh_token ?? token.refreshToken,
+    }
+  } catch (err) {
+    console.error("Token refresh error:", err)
+    return { ...token, error: "RefreshAccessTokenError" }
+  }
+}
+
 const handler = NextAuth({
   providers: [
     GoogleProvider({
@@ -24,16 +54,34 @@ const handler = NextAuth({
   ],
   callbacks: {
     async jwt({ token, account }) {
-      // Persist the access token on first sign in
+      // First sign-in — store tokens and expiry
       if (account) {
-        token.accessToken = account.access_token
-        token.refreshToken = account.refresh_token
+        return {
+          ...token,
+          accessToken: account.access_token,
+          refreshToken: account.refresh_token,
+          // expires_at is in seconds, convert to ms
+          accessTokenExpires: account.expires_at
+            ? account.expires_at * 1000
+            : Date.now() + 3600 * 1000,
+        }
       }
-      return token
+
+      // Token still valid — return as-is
+      if (Date.now() < (token.accessTokenExpires as number)) {
+        return token
+      }
+
+      // Token expired — refresh it
+      return refreshAccessToken(token)
     },
+
     async session({ session, token }) {
-      // Expose access token to the client session
       session.accessToken = token.accessToken as string
+      // Expose refresh error to client so UI can prompt re-auth
+      if (token.error) {
+        (session as Record<string, unknown>).error = token.error
+      }
       return session
     },
   },

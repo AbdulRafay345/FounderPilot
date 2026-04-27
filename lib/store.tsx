@@ -2,6 +2,15 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react"
 import { AlertCircle, CheckCircle2, Clock, Mail, Github, CreditCard } from "lucide-react"
+import type { User } from "firebase/auth"
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+} from "firebase/auth"
+import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore"
+import { getFirebase, isFirebaseConfigured } from "@/lib/firebase"
 
 // Types
 export type Task = {
@@ -56,11 +65,29 @@ export type MarketSignal = {
   date: string
 }
 
+type PersistedState = {
+  tasks: Task[]
+  events: Event[]
+  risks: Risk[]
+  balance: number
+  monthlySpend: number
+  monthlyRevenue: number
+  marketSignals: MarketSignal[]
+}
+
 interface AppState {
   tasks: Task[]
   events: Event[]
   risks: Risk[]
   isLoadingIntegrations: boolean
+  /** True when NEXT_PUBLIC_FIREBASE_* env vars are set (client can use Firebase Auth / attempt Firestore). */
+  firebaseConfigured: boolean
+  user: { uid: string; email?: string | null } | null
+  authLoading: boolean
+  persistenceMode: "firebase" | "local"
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (email: string, password: string) => Promise<void>
+  signOut: () => Promise<void>
   completeTask: (id: string) => void
   resolveRisk: (id: string) => void
   resetState: () => void
@@ -196,42 +223,61 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [monthlySpend, setMonthlySpend] = useState(1200)
   const [monthlyRevenue, setMonthlyRevenue] = useState(0)
   const [marketSignals, setMarketSignals] = useState<MarketSignal[]>([])
+  const [user, setUser] = useState<AppState["user"]>(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [persistenceMode, setPersistenceMode] = useState<AppState["persistenceMode"]>("local")
 
-  // Load from localStorage on mount
-  useEffect(() => {
+  const getLocalState = (): PersistedState => {
     const storedTasks = localStorage.getItem("fa_tasks")
     const storedEvents = localStorage.getItem("fa_events")
     const storedRisks = localStorage.getItem("fa_risks")
 
-    if (storedTasks && storedEvents && storedRisks) {
-      setTasks(JSON.parse(storedTasks))
-      setEvents(JSON.parse(storedEvents))
-      setRisks(JSON.parse(storedRisks))
-    } else {
-      setTasks(initialTasks)
-      setEvents(initialEvents)
-      setRisks(initialRisks)
-      setBalance(40000)
-      setMonthlySpend(1200)
-      setMonthlyRevenue(250) // Some initial revenue
-      setMarketSignals(initialSignals)
-    }
-    
-    // Load financial and signal data from localStorage
     const storedBalance = localStorage.getItem("fa_balance")
     const storedSpend = localStorage.getItem("fa_spend")
     const storedRevenue = localStorage.getItem("fa_revenue")
     const storedSignals = localStorage.getItem("fa_signals")
-    
-    if (storedBalance) setBalance(Number(storedBalance))
-    if (storedSpend) setMonthlySpend(Number(storedSpend))
-    if (storedRevenue) setMonthlyRevenue(Number(storedRevenue))
-    if (storedSignals) setMarketSignals(JSON.parse(storedSignals))
-    
+
+    const hasCore = storedTasks && storedEvents && storedRisks
+    if (!hasCore) {
+      return {
+        tasks: initialTasks,
+        events: initialEvents,
+        risks: initialRisks,
+        balance: 40000,
+        monthlySpend: 1200,
+        monthlyRevenue: 250,
+        marketSignals: initialSignals,
+      }
+    }
+
+    return {
+      tasks: JSON.parse(storedTasks!),
+      events: JSON.parse(storedEvents!),
+      risks: JSON.parse(storedRisks!),
+      balance: storedBalance ? Number(storedBalance) : 40000,
+      monthlySpend: storedSpend ? Number(storedSpend) : 1200,
+      monthlyRevenue: storedRevenue ? Number(storedRevenue) : 250,
+      marketSignals: storedSignals ? JSON.parse(storedSignals) : initialSignals,
+    }
+  }
+
+  const applyState = (s: PersistedState) => {
+    setTasks(s.tasks)
+    setEvents(s.events)
+    setRisks(s.risks)
+    setBalance(s.balance)
+    setMonthlySpend(s.monthlySpend)
+    setMonthlyRevenue(s.monthlyRevenue)
+    setMarketSignals(s.marketSignals)
+  }
+
+  // Load from localStorage immediately (fast boot)
+  useEffect(() => {
+    applyState(getLocalState())
     setIsLoaded(true)
   }, [])
 
-  // Save to localStorage when state changes
+  // Always keep localStorage as a durable fallback
   useEffect(() => {
     if (isLoaded) {
       localStorage.setItem("fa_tasks", JSON.stringify(tasks))
@@ -243,6 +289,90 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("fa_signals", JSON.stringify(marketSignals))
     }
   }, [tasks, events, risks, balance, monthlySpend, monthlyRevenue, marketSignals, isLoaded])
+
+  // Firebase Auth + Firestore (primary). Falls back to localStorage on any failure.
+  useEffect(() => {
+    if (!isLoaded) return
+    if (!isFirebaseConfigured()) {
+      setPersistenceMode("local")
+      setAuthLoading(false)
+      return
+    }
+
+    let unsub: (() => void) | undefined
+    try {
+      const { auth, db } = getFirebase()
+      unsub = onAuthStateChanged(auth, async (fbUser: User | null) => {
+        setAuthLoading(true)
+        setUser(fbUser ? { uid: fbUser.uid, email: fbUser.email } : null)
+
+        if (!fbUser) {
+          setPersistenceMode("local")
+          setAuthLoading(false)
+          return
+        }
+
+        try {
+          const stateRef = doc(db, "users", fbUser.uid, "state", "main")
+          const snap = await getDoc(stateRef)
+          if (snap.exists()) {
+            applyState(snap.data() as PersistedState)
+          } else {
+            const seed = getLocalState()
+            applyState(seed)
+            await setDoc(stateRef, { ...seed, updatedAt: serverTimestamp() }, { merge: true })
+          }
+          setPersistenceMode("firebase")
+        } catch {
+          setPersistenceMode("local")
+        } finally {
+          setAuthLoading(false)
+        }
+      })
+    } catch {
+      setPersistenceMode("local")
+      setAuthLoading(false)
+    }
+
+    return () => {
+      if (unsub) unsub()
+    }
+  }, [isLoaded])
+
+  // Debounced Firestore writes (keeps app responsive, avoids write spam)
+  useEffect(() => {
+    if (!isLoaded) return
+    if (persistenceMode !== "firebase") return
+    if (!user) return
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const { db } = getFirebase()
+        const stateRef = doc(db, "users", user.uid, "state", "main")
+        const next: PersistedState = { tasks, events, risks, balance, monthlySpend, monthlyRevenue, marketSignals }
+        await setDoc(stateRef, { ...next, updatedAt: serverTimestamp() }, { merge: true })
+      } catch {
+        setPersistenceMode("local")
+      }
+    }, 600)
+
+    return () => window.clearTimeout(timer)
+  }, [tasks, events, risks, balance, monthlySpend, monthlyRevenue, marketSignals, isLoaded, persistenceMode, user])
+
+  const signInFn: AppState["signIn"] = async (email, password) => {
+    const { auth } = getFirebase()
+    await signInWithEmailAndPassword(auth, email, password)
+  }
+
+  const signUpFn: AppState["signUp"] = async (email, password) => {
+    const { auth } = getFirebase()
+    await createUserWithEmailAndPassword(auth, email, password)
+  }
+
+  const signOutFn: AppState["signOut"] = async () => {
+    const { auth } = getFirebase()
+    await firebaseSignOut(auth)
+  }
 
   const completeTask = (id: string) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: "completed" } : t)))
@@ -298,9 +428,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   if (!isLoaded) return null
 
+  const firebaseConfigured = isFirebaseConfigured()
+
   return (
     <AppContext.Provider value={{
       tasks, events, risks, isLoadingIntegrations,
+      firebaseConfigured,
+      user, authLoading, persistenceMode,
+      signIn: signInFn, signUp: signUpFn, signOut: signOutFn,
       completeTask, resolveRisk, resetState,
       addEvent, setEvents, setTasks, addTask, refreshRisks, setRisks, setIsLoadingIntegrations,
       balance, monthlySpend, monthlyRevenue, setBalance, setMonthlySpend, setMonthlyRevenue,

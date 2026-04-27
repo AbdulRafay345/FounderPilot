@@ -40,7 +40,7 @@ The repository follows a standard Next.js App Router structure:
 
 1. **Component-Driven UI**: All UI elements are highly modular. We rely heavily on `components/ui/*` for primitives to ensure consistency.
 2. **Server vs Client Components**: By default, components in the `app` directory are Server Components. We explicitly use `"use client"` at the top of files that require interactivity (like the dashboard, navbar, and forms).
-3. **State Management**: We use a global `AppProvider` in `lib/store.tsx` which leverages React Context and `localStorage` to persist data (Tasks, Events, Risks) across sessions without requiring a backend during the hackathon phase.
+3. **State Management**: We use a global `AppProvider` in `lib/store.tsx` which leverages React Context and persists data in **Firestore (primary)** when Firebase is configured + the user is signed in, while always keeping **`localStorage` as an automatic fallback** for offline/demo usage.
 4. **AI Integration**: The system is designed to use **Groq** for high-speed LLM inference and **Whisper** for voice-to-text. AI logic is abstracted into Server Actions and the global store to allow for easy swapping of models.
 5. **Monochrome Aesthetic**: We strictly adhere to a clean, minimalist design system. We avoid loud background colors, preferring white cards with light gray borders (`border-gray-200`) and black/white primary buttons.
 

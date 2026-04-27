@@ -72,6 +72,10 @@ A daily decision list with pre-drafted responses.
    ```
    Add your `GROQ_API_KEY`.
 
+   Optional (recommended for “real” auth + cloud persistence):
+   - Set the `NEXT_PUBLIC_FIREBASE_*` variables to enable **Firebase Auth + Firestore**.
+   - If Firebase isn’t configured or is unavailable, the app automatically falls back to `localStorage` demo mode.
+
 4. **Run development server:**
    ```bash
    npm run dev

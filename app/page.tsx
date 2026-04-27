@@ -245,7 +245,7 @@ linear-gradient(-45deg, rgba(0,0,0,0.003) 25%, transparent 25%)
           {/* Background image using direct blob URL */}
           <div className="absolute bottom-0 left-0 right-0 w-full flex justify-center items-end z-0">
             <Image
-              src="/FounderPilot AI agents for startups and small businesses.svg"
+              src="/FounderPilot-AI-agents-for-startups-and-small-businesses.svg"
               alt="FounderPilot AI agents for startups and small businesses"
               width={1920}
               height={700}
@@ -313,7 +313,7 @@ linear-gradient(-45deg, rgba(0,0,0,0.003) 25%, transparent 25%)
             <div className="mt-8 md:mt-12 w-full max-w-[1200px] mx-auto">
               <Card className="p-6 bg-white border border-gray-100 shadow-sm overflow-hidden">
                 <Image
-                  src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/Lindy%20ai%20agents%20for%20small%20businesses%2C%20sales%20and%20insurance-U0yP2S7ilkI4q6CyXwY4lZslO8kdHu.svg"
+                  src="/FounderPilot-AI-agents-for-startups-and-small-businesses.svg"
                   alt="FounderPilot AI agents for startups and small businesses"
                   width={1200}
                   height={800}
@@ -326,7 +326,7 @@ linear-gradient(-45deg, rgba(0,0,0,0.003) 25%, transparent 25%)
             {/* Replaced the entire div with the new image */}
             <div className="flex justify-center w-full mt-8">
               <Image
-                src="/FounderPilot ai features for startups.svg"
+                src="/FounderPilot-ai-features-for-startups.svg"
                 alt="FounderPilot AI features for startups"
                 width={1000}
                 height={600}

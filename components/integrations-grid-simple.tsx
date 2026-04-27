@@ -11,7 +11,7 @@ export default function IntegrationsGridSimple() {
       {/* New image added below the main container div */}
       <div className="mt-8 flex justify-center">
         <Image
-          src="/FounderPilot AI Insurance integrations (2).svg"
+          src="/FounderPilot-AI-Insurance-integrations-(2).svg"
           alt="FounderPilot AI Insurance Integrations"
           width={1000}
           height={600}

@@ -19,7 +19,7 @@ export default function CrmShowcaseSection() {
 
         {/* First card - CRM showcase */}
         <Image
-          src="/AI CRM for insurance and sales teams FounderPilot (3).svg"
+          src="/AI-CRM-for-insurance-and-sales-teams-FounderPilot-(3).svg"
           alt="AI CRM for insurance and sales teams with FounderPilot, third version"
           width={950}
           height={500}

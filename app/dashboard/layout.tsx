@@ -34,6 +34,7 @@ import {
 import { AppProvider } from "@/lib/store"
 import { AuthSessionProvider } from "@/components/session-provider"
 import Link from "next/link"
+import VoiceRecorder from "@/components/voice-recorder"
 
 const data = {
   navMain: [
@@ -149,7 +150,11 @@ export default function DashboardLayout({
                 </SidebarGroupContent>
               </SidebarGroup>
             </SidebarContent>
-            <SidebarFooter className="border-t border-gray-200 p-4 bg-white">
+            <SidebarFooter className="border-t border-gray-200 p-4 bg-white space-y-4">
+              <div className="flex flex-col items-center">
+                <VoiceRecorder />
+                <span className="text-[10px] text-gray-400 mt-2 font-medium uppercase tracking-wider">Voice Capture</span>
+              </div>
               <div className="flex items-center gap-2 text-sm text-gray-500">
                 <CheckCircle2 className="w-4 h-4 text-green-500" />
                 <span>All systems operational</span>

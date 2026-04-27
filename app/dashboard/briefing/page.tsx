@@ -45,7 +45,7 @@ export default function BriefingPage() {
     setIsGenerating(true)
     setError(null)
     try {
-      const res = await fetch("/api/gemini/briefing", {
+      const res = await fetch("/api/ai/briefing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ events }),

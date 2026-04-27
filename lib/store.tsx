@@ -47,6 +47,15 @@ export type Risk = {
   resolved: boolean
 }
 
+export type MarketSignal = {
+  id: string
+  type: "threat" | "opportunity" | "news"
+  title: string
+  description: string
+  source: string
+  date: string
+}
+
 interface AppState {
   tasks: Task[]
   events: Event[]
@@ -63,9 +72,11 @@ interface AppState {
   balance: number
   monthlySpend: number
   monthlyRevenue: number
+  marketSignals: MarketSignal[]
   setBalance: (v: number) => void
   setMonthlySpend: (v: number) => void
   setMonthlyRevenue: (v: number) => void
+  addMarketSignal: (signal: MarketSignal) => void
 }
 
 const initialTasks: Task[] = [
@@ -153,6 +164,25 @@ const initialRisks: Risk[] = [
   { id: "r3", level: "ok", title: "Customer Health", description: "No silent drop-offs", resolved: false }
 ]
 
+const initialSignals: MarketSignal[] = [
+  {
+    id: "s1",
+    type: "threat",
+    title: "Competitor 'Lindy' Price Cut",
+    description: "Lindy announced a new 'Founder Plan' at $19/mo, significantly undercutting our current projection.",
+    source: "Competitor Blog",
+    date: "2h ago"
+  },
+  {
+    id: "s2",
+    type: "opportunity",
+    title: "New Groq Whisper API",
+    description: "Groq released Whisper-large-v3. We can now offer real-time voice capture with <200ms latency.",
+    source: "Groq Release Notes",
+    date: "5h ago"
+  }
+]
+
 const AppContext = createContext<AppState | undefined>(undefined)
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -164,6 +194,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [balance, setBalance] = useState(40000)
   const [monthlySpend, setMonthlySpend] = useState(1200)
   const [monthlyRevenue, setMonthlyRevenue] = useState(0)
+  const [marketSignals, setMarketSignals] = useState<MarketSignal[]>([])
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -182,16 +213,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setBalance(40000)
       setMonthlySpend(1200)
       setMonthlyRevenue(250) // Some initial revenue
+      setMarketSignals(initialSignals)
     }
     
-    // Load financial data from localStorage
+    // Load financial and signal data from localStorage
     const storedBalance = localStorage.getItem("fa_balance")
     const storedSpend = localStorage.getItem("fa_spend")
     const storedRevenue = localStorage.getItem("fa_revenue")
+    const storedSignals = localStorage.getItem("fa_signals")
     
     if (storedBalance) setBalance(Number(storedBalance))
     if (storedSpend) setMonthlySpend(Number(storedSpend))
     if (storedRevenue) setMonthlyRevenue(Number(storedRevenue))
+    if (storedSignals) setMarketSignals(JSON.parse(storedSignals))
     
     setIsLoaded(true)
   }, [])
@@ -205,8 +239,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("fa_balance", balance.toString())
       localStorage.setItem("fa_spend", monthlySpend.toString())
       localStorage.setItem("fa_revenue", monthlyRevenue.toString())
+      localStorage.setItem("fa_signals", JSON.stringify(marketSignals))
     }
-  }, [tasks, events, risks, balance, monthlySpend, monthlyRevenue, isLoaded])
+  }, [tasks, events, risks, balance, monthlySpend, monthlyRevenue, marketSignals, isLoaded])
 
   const completeTask = (id: string) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: "completed" } : t)))
@@ -231,6 +266,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTasks((prev) => [{ ...task, status: "pending" }, ...prev])
   }
 
+  const addMarketSignal = (signal: MarketSignal) => {
+    setMarketSignals((prev) => [signal, ...prev])
+  }
+
   const resetState = () => {
     setTasks(initialTasks)
     setEvents(initialEvents)
@@ -247,7 +286,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       tasks, events, risks, isLoadingIntegrations,
       completeTask, resolveRisk, resetState,
       addEvent, setEvents, setTasks, addTask, setRisks, setIsLoadingIntegrations,
-      balance, monthlySpend, monthlyRevenue, setBalance, setMonthlySpend, setMonthlyRevenue
+      balance, monthlySpend, monthlyRevenue, setBalance, setMonthlySpend, setMonthlyRevenue,
+      marketSignals, addMarketSignal
     }}>
       {children}
     </AppContext.Provider>

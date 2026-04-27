@@ -44,7 +44,7 @@ export default function ChatPage() {
     setIsLoading(true)
 
     try {
-      const res = await fetch("/api/gemini/chat", {
+      const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

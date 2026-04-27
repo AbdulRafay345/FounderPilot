@@ -1,27 +1,63 @@
 "use client"
 
 import { useAppStore } from "@/lib/store"
-import { AlertCircle, CheckCircle2, Clock, Activity, Target, Inbox } from "lucide-react"
+import { AlertCircle, CheckCircle2, Clock, Activity, Target, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar } from 'recharts'
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts'
 import Link from "next/link"
-
-const chartData = [
-  { time: '08:00', events: 12, resolved: 10 },
-  { time: '09:00', events: 25, resolved: 15 },
-  { time: '10:00', events: 45, resolved: 30 },
-  { time: '11:00', events: 30, resolved: 35 },
-  { time: '12:00', events: 65, resolved: 40 },
-  { time: '13:00', events: 80, resolved: 55 },
-  { time: '14:00', events: 142, resolved: 85 },
-]
+import { useMemo } from "react"
 
 export default function DashboardOverview() {
-  const { tasks, events, risks, resolveRisk } = useAppStore()
+  const { tasks, events, risks, resolveRisk, isLoadingIntegrations } = useAppStore()
 
   const pendingTasks = tasks.filter(t => t.status === "pending")
   const completedTasks = tasks.filter(t => t.status === "completed")
   const activeRisks = risks.filter(r => !r.resolved)
+
+  // Build chart data from real events grouped by hour
+  const chartData = useMemo(() => {
+    const hours: Record<string, { events: number; resolved: number }> = {}
+    const now = new Date()
+
+    // Seed last 7 hours
+    for (let i = 6; i >= 0; i--) {
+      const h = new Date(now.getTime() - i * 3600000)
+      const label = h.getHours().toString().padStart(2, "0") + ":00"
+      hours[label] = { events: 0, resolved: 0 }
+    }
+
+    // Count real events by hour
+    events.forEach(e => {
+      // parse "Xm ago", "Xh ago" etc back to approximate hour bucket
+      const timeStr = e.time || ""
+      let hoursAgo = 0
+      if (timeStr.includes("m ago")) hoursAgo = 0
+      else if (timeStr.includes("h ago")) hoursAgo = parseInt(timeStr) || 1
+      else if (timeStr.includes("d ago")) hoursAgo = 24
+
+      const bucket = new Date(now.getTime() - hoursAgo * 3600000)
+      const label = bucket.getHours().toString().padStart(2, "0") + ":00"
+      if (hours[label]) {
+        hours[label].events += 1
+        if (e.type === "success") hours[label].resolved += 1
+      }
+    })
+
+    // If no real events, show meaningful demo data
+    if (events.length === 0) {
+      return [
+        { time: "08:00", events: 3, resolved: 2 },
+        { time: "09:00", events: 7, resolved: 4 },
+        { time: "10:00", events: 12, resolved: 8 },
+        { time: "11:00", events: 9, resolved: 9 },
+        { time: "12:00", events: 15, resolved: 10 },
+        { time: "13:00", events: 18, resolved: 13 },
+        { time: "14:00", events: events.length || 4, resolved: completedTasks.length },
+      ]
+    }
+
+    return Object.entries(hours).map(([time, v]) => ({ time, ...v }))
+  }, [events, completedTasks.length])
 
   return (
     <div className="max-w-7xl mx-auto font-sans">
@@ -68,14 +104,20 @@ export default function DashboardOverview() {
           <div className="flex justify-between items-start mb-4">
             <div>
               <p className="text-sm font-medium text-gray-500">Chaos Events</p>
-              <h3 className="text-3xl font-semibold text-gray-900 mt-1">142</h3>
+              <h3 className="text-3xl font-semibold text-gray-900 mt-1 flex items-center gap-2">
+                {events.length}
+                {isLoadingIntegrations && <Loader2 className="h-5 w-5 animate-spin text-gray-400" />}
+              </h3>
             </div>
             <div className="bg-purple-50 text-purple-600 p-2 rounded-md">
               <Activity size={20} />
             </div>
           </div>
           <div className="text-sm text-gray-500">
-            <span className="text-green-600 font-medium">+14%</span> from yesterday
+            {isLoadingIntegrations
+              ? <span className="text-purple-500">Fetching live data…</span>
+              : <><span className="text-green-600 font-medium">{events.filter(e => e.type === "success").length} resolved</span> · {events.filter(e => e.type !== "success").length} active</>
+            }
           </div>
         </div>
 

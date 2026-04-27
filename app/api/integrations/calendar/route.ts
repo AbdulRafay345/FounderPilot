@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server"
+import { google } from "googleapis"
+
+export async function GET(req: NextRequest) {
+  const accessToken = req.headers.get("x-access-token")
+  if (!accessToken) {
+    return NextResponse.json({ error: "No access token" }, { status: 401 })
+  }
+
+  try {
+    const auth = new google.auth.OAuth2()
+    auth.setCredentials({ access_token: accessToken })
+    const calendar = google.calendar({ version: "v3", auth })
+
+    const now = new Date()
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000)
+
+    const res = await calendar.events.list({
+      calendarId: "primary",
+      timeMin: now.toISOString(),
+      timeMax: tomorrow.toISOString(),
+      maxResults: 8,
+      singleEvents: true,
+      orderBy: "startTime",
+    })
+
+    const items = res.data.items || []
+    const events = items.map(item => {
+      const start = item.start?.dateTime || item.start?.date || ""
+      const startDate = new Date(start)
+      const timeAgo = getTimeUntil(startDate)
+      const attendees = item.attendees?.length || 0
+      const isImportant = attendees > 2 || (item.summary || "").toLowerCase().includes("investor") ||
+        (item.summary || "").toLowerCase().includes("demo") ||
+        (item.summary || "").toLowerCase().includes("pitch")
+
+      return {
+        id: `cal-${item.id}`,
+        source: "calendar",
+        icon: "Calendar",
+        title: `Meeting: ${(item.summary || "Untitled").slice(0, 50)}`,
+        time: timeAgo,
+        description: `${item.summary} — ${attendees} attendee${attendees !== 1 ? "s" : ""}${item.location ? ` @ ${item.location}` : ""}`,
+        type: isImportant ? "warning" : "success",
+      }
+    })
+
+    return NextResponse.json({ events })
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error("Calendar fetch error:", msg)
+    return NextResponse.json({ error: msg }, { status: 500 })
+  }
+}
+
+function getTimeUntil(date: Date): string {
+  const now = new Date()
+  const diff = Math.floor((date.getTime() - now.getTime()) / 1000)
+  if (diff < 0) return "just passed"
+  if (diff < 3600) return `in ${Math.floor(diff / 60)}m`
+  if (diff < 86400) return `in ${Math.floor(diff / 3600)}h`
+  return `in ${Math.floor(diff / 86400)}d`
+}

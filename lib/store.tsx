@@ -11,6 +11,13 @@ export type Task = {
   draft?: string
   status: "pending" | "completed"
   type: "email" | "rollback" | "pause" | "followup"
+  emailMeta?: {
+    messageId?: string
+    threadId?: string
+    gmailMessageId?: string
+    toEmail?: string
+    subject?: string
+  }
 }
 
 export type Event = {
@@ -21,6 +28,15 @@ export type Event = {
   time: string
   description: string
   type: "alert" | "warning" | "error" | "success"
+  meta?: {
+    messageId?: string
+    threadId?: string
+    gmailMessageId?: string
+    fromEmail?: string
+    fromName?: string
+    subject?: string
+    replyTo?: string
+  }
 }
 
 export type Risk = {
@@ -35,9 +51,15 @@ interface AppState {
   tasks: Task[]
   events: Event[]
   risks: Risk[]
+  isLoadingIntegrations: boolean
   completeTask: (id: string) => void
   resolveRisk: (id: string) => void
   resetState: () => void
+  addEvent: (event: Event) => void
+  setEvents: (events: Event[]) => void
+  setTasks: (tasks: Task[]) => void
+  setRisks: (risks: Risk[]) => void
+  setIsLoadingIntegrations: (v: boolean) => void
 }
 
 const initialTasks: Task[] = [
@@ -132,6 +154,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<Event[]>([])
   const [risks, setRisks] = useState<Risk[]>([])
   const [isLoaded, setIsLoaded] = useState(false)
+  const [isLoadingIntegrations, setIsLoadingIntegrations] = useState(false)
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -162,25 +185,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const completeTask = (id: string) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status: "completed" } : t)))
-    // If the task relates to a risk, we can auto-resolve the risk for demo purposes
-    if (id === "t1") resolveRisk("r2") // Investor overdue
-    if (id === "t2") resolveRisk("r1") // Deployment broken
+    // Auto-resolve any risk whose id matches the task pattern (ai-t1 → ai-r1, t1 → r1)
+    const riskId = id.replace("t", "r")
+    setRisks((prev) => prev.map((r) => (r.id === riskId ? { ...r, resolved: true } : r)))
   }
 
   const resolveRisk = (id: string) => {
     setRisks((prev) => prev.map((r) => (r.id === id ? { ...r, resolved: true } : r)))
   }
 
+  const addEvent = (event: Event) => {
+    setEvents((prev) => {
+      // avoid duplicates
+      if (prev.find(e => e.id === event.id)) return prev
+      return [event, ...prev]
+    })
+  }
+
   const resetState = () => {
     setTasks(initialTasks)
     setEvents(initialEvents)
     setRisks(initialRisks)
+    localStorage.removeItem("fa_tasks")
+    localStorage.removeItem("fa_events")
+    localStorage.removeItem("fa_risks")
   }
 
-  if (!isLoaded) return null // Prevent hydration mismatch
+  if (!isLoaded) return null
 
   return (
-    <AppContext.Provider value={{ tasks, events, risks, completeTask, resolveRisk, resetState }}>
+    <AppContext.Provider value={{
+      tasks, events, risks, isLoadingIntegrations,
+      completeTask, resolveRisk, resetState,
+      addEvent, setEvents, setTasks, setRisks, setIsLoadingIntegrations
+    }}>
       {children}
     </AppContext.Provider>
   )

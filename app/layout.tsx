@@ -81,7 +81,6 @@ export default function RootLayout({
         <link rel="apple-touch-icon" sizes="180x180" href="/favicon.png" />
         <link rel="shortcut icon" href="/favicon.png" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-        {/* Calendly badge widget CSS */}
       </head>
       <body className={`${outfit.variable} ${outfit.className}`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
@@ -89,8 +88,7 @@ export default function RootLayout({
           <FloatingBookDemo />
         </ThemeProvider>
 
-        {/* Calendly inline widget script */}
-        <Script src="https://assets.calendly.com/assets/external/widget.js" strategy="afterInteractive" />
+
       </body>
     </html>
   )

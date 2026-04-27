@@ -55,9 +55,9 @@ interface AppState {
   completeTask: (id: string) => void
   resolveRisk: (id: string) => void
   resetState: () => void
-  addEvent: (event: Event) => void
-  setEvents: (events: Event[]) => void
   setTasks: (tasks: Task[]) => void
+  addEvent: (event: Event) => void
+  addTask: (task: Omit<Task, "status">) => void
   setRisks: (risks: Risk[]) => void
   setIsLoadingIntegrations: (v: boolean) => void
 }
@@ -202,6 +202,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
   }
 
+  const addTask = (task: Omit<Task, "status">) => {
+    setTasks((prev) => [{ ...task, status: "pending" }, ...prev])
+  }
+
   const resetState = () => {
     setTasks(initialTasks)
     setEvents(initialEvents)
@@ -217,7 +221,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     <AppContext.Provider value={{
       tasks, events, risks, isLoadingIntegrations,
       completeTask, resolveRisk, resetState,
-      addEvent, setEvents, setTasks, setRisks, setIsLoadingIntegrations
+      addEvent, setEvents, setTasks, addTask, setRisks, setIsLoadingIntegrations
     }}>
       {children}
     </AppContext.Provider>

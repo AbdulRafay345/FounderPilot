@@ -9,8 +9,10 @@ import {
   Settings,
   Plug,
   CreditCard,
-  MessageSquare,
-  Bot
+  Bot,
+  Globe,
+  ListTodo,
+  CalendarDays
 } from "lucide-react"
 
 import {
@@ -51,14 +53,24 @@ const data = {
       icon: AlertCircle,
     },
     {
+      title: "Tasks",
+      url: "/dashboard/tasks",
+      icon: ListTodo,
+    },
+    {
+      title: "Calendar",
+      url: "/dashboard/calendar",
+      icon: CalendarDays,
+    },
+    {
       title: "AI Co-pilot Chat",
       url: "/dashboard/chat",
       icon: Bot,
     },
     {
-      title: "Auto Follow-ups",
-      url: "/dashboard/briefing",
-      icon: MessageSquare,
+      title: "Market Intelligence",
+      url: "/dashboard/intelligence",
+      icon: Globe,
     },
   ],
   navSecondary: [

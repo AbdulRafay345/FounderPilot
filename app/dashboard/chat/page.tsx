@@ -44,7 +44,7 @@ export default function ChatPage() {
     setIsLoading(true)
 
     try {
-      const res = await fetch("/api/ai/gemini/chat", {
+      const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -64,7 +64,7 @@ export default function ChatPage() {
         ...prev,
         {
           role: "assistant",
-          content: `⚠️ ${message}. Make sure \`XAI_API_KEY\` is set in your \`.env.local\`.`,
+          content: `⚠️ ${message}. Make sure \`GROQ_API_KEY\` is set in your environment variables.`,
         },
       ])
     } finally {

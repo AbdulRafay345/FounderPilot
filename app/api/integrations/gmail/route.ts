@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         icon: "Mail",
         title: `Gmail: ${subject.slice(0, 50)}`,
         time: getTimeAgo(new Date(date)),
-        description: `From: ${from.replace(/<.*>/, "").trim()} — "${subject}"`,
+        description: `From: ${from.replace(/<.*>/, "").trim()} — "${subject}"${detail.data.snippet ? ` • ${detail.data.snippet.slice(0, 120)}` : ""}`,
         type: isUrgent ? "alert" : isWarning ? "warning" : "success",
         meta: {
           messageId: msg.id,
@@ -65,14 +65,29 @@ export async function GET(req: NextRequest) {
           fromName: from.replace(/<.*>/, "").trim(),
           subject,
           replyTo: replyToEmail,
+          snippet: detail.data.snippet || "",
+          sentAt: date,
         },
       })
     }
 
     return NextResponse.json({ events })
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
+    const e = err as { message?: string; response?: { data?: { error?: { message?: string } } } }
+    const msg = e?.response?.data?.error?.message || e?.message || String(err)
     console.error("Gmail fetch error:", msg)
+
+    const lower = msg.toLowerCase()
+    if (lower.includes("invalid authentication credentials") || lower.includes("login required") || lower.includes("invalid_grant")) {
+      return NextResponse.json(
+        {
+          code: "SESSION_EXPIRED",
+          error: "Google session expired. Disconnect and reconnect Google from Integrations.",
+        },
+        { status: 401 },
+      )
+    }
+
     return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

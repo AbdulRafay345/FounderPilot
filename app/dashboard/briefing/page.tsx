@@ -9,9 +9,106 @@ import ScheduleEventModal from "@/components/schedule-event-modal"
 import { ArrowRight, Zap, CheckCircle2, Loader2, Sparkles, RefreshCw, AlertTriangle, Brain, Send, Link as LinkIcon } from "lucide-react"
 import type { Task, Risk } from "@/lib/store"
 
+function toRelativeTime(date: Date): string {
+  const diffMin = Math.floor((date.getTime() - Date.now()) / 60000)
+  if (diffMin <= 0) return "now"
+  if (diffMin < 60) return `in ${diffMin}m`
+  if (diffMin < 1440) return `in ${Math.floor(diffMin / 60)}h`
+  return `in ${Math.floor(diffMin / 1440)}d`
+}
+
+function parseMeetingStartFromText(text: string, referenceDate?: Date): Date | null {
+  const raw = text.toLowerCase()
+  const now = referenceDate && !Number.isNaN(referenceDate.getTime()) ? new Date(referenceDate) : new Date()
+
+  const explicitDateMatch = raw.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(am|pm)?)?/)
+  if (explicitDateMatch) {
+    const token = explicitDateMatch[0]
+    const hasTime = /\d{1,2}(?::\d{2})?\s*(am|pm)/.test(token)
+    const dt = new Date(token.replace(/\bat\b/g, " "))
+    if (!Number.isNaN(dt.getTime())) {
+      if (hasTime) return dt
+      // Date without explicit time -> default to 10:00 local
+      dt.setHours(10, 0, 0, 0)
+      return dt
+    }
+  }
+
+  const dowNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+  const dowMatch = raw.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b(?:\s+at)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/)
+  if (dowMatch) {
+    const dayName = dowMatch[1]
+    const hourRaw = Number.parseInt(dowMatch[2], 10)
+    const minuteRaw = Number.parseInt(dowMatch[3] || "0", 10)
+    const ampm = dowMatch[4]
+
+    let hour = hourRaw % 12
+    if (ampm === "pm") hour += 12
+
+    const targetDow = dowNames.indexOf(dayName)
+    if (targetDow >= 0) {
+      const date = new Date(now)
+      const delta = (targetDow - now.getDay() + 7) % 7 || 7
+      date.setDate(now.getDate() + delta)
+      date.setHours(hour, minuteRaw, 0, 0)
+      return date
+    }
+  }
+
+  const timeMatch = raw.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/)
+  if (timeMatch) {
+    const hourRaw = Number.parseInt(timeMatch[1], 10)
+    const minuteRaw = Number.parseInt(timeMatch[2] || "0", 10)
+    const ampm = timeMatch[3]
+    let hour = hourRaw % 12
+    if (ampm === "pm") hour += 12
+
+    const date = new Date(now)
+    if (raw.includes("tomorrow")) {
+      date.setDate(date.getDate() + 1)
+    }
+    date.setHours(hour, minuteRaw, 0, 0)
+    if (!raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
+      date.setDate(date.getDate() + 1)
+    }
+    return date
+  }
+
+  // 24-hour clock (e.g. 14:30)
+  const time24Match = raw.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/)
+  if (time24Match) {
+    const hour = Number.parseInt(time24Match[1], 10)
+    const minute = Number.parseInt(time24Match[2], 10)
+    const date = new Date(now)
+    if (raw.includes("tomorrow")) date.setDate(date.getDate() + 1)
+    date.setHours(hour, minute, 0, 0)
+    if (!raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
+      date.setDate(date.getDate() + 1)
+    }
+    return date
+  }
+
+  // "at 9" / "at 17"
+  const atHourMatch = raw.match(/\bat\s+(\d{1,2})\b/)
+  if (atHourMatch) {
+    const hourGuess = Number.parseInt(atHourMatch[1], 10)
+    if (hourGuess >= 0 && hourGuess <= 23) {
+      const date = new Date(now)
+      if (raw.includes("tomorrow")) date.setDate(date.getDate() + 1)
+      date.setHours(hourGuess, 0, 0, 0)
+      if (!raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
+        date.setDate(date.getDate() + 1)
+      }
+      return date
+    }
+  }
+
+  return null
+}
+
 export default function BriefingPage() {
   const { data: session } = useSession()
-  const { user, tasks, events, risks, addEvent, completeTask, setTasks, setRisks, resetState } = useAppStore()
+  const { user, tasks, events, risks, addEvent, completeTask, setTasks, setEvents, setRisks, resetState } = useAppStore()
   const googleOk = googleSessionMatchesFirebase(session, user?.email)
   const [isGenerating, setIsGenerating] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -39,6 +136,37 @@ export default function BriefingPage() {
     const haystack = `${e.title} ${e.description} ${e.meta?.subject || ""}`.toLowerCase()
     return meetingKeywords.some((keyword) => haystack.includes(keyword))
   })
+  const derivedScheduledIds = new Set(
+    events
+      .filter((e) => e.id.startsWith("scheduled-"))
+      .map((e) => e.id.replace(/^scheduled-/, "")),
+  )
+  const scheduledEmailEventIds = new Set([
+    ...Array.from(derivedScheduledIds),
+    ...Array.from(scheduledMeetingIds),
+    ...events
+      .filter((e) => e.source === "gmail" && (e.type === "success" || e.title.startsWith("Scheduled: ")))
+      .map((e) => e.id),
+  ])
+
+  useEffect(() => {
+    const storageKey = user?.uid ? `fp_scheduled_meetings:${user.uid}` : null
+    if (!storageKey) {
+      setScheduledMeetingIds(new Set())
+      return
+    }
+    const raw = localStorage.getItem(storageKey)
+    if (!raw) {
+      setScheduledMeetingIds(new Set())
+      return
+    }
+    try {
+      const parsed = JSON.parse(raw) as string[]
+      setScheduledMeetingIds(new Set(parsed))
+    } catch {
+      setScheduledMeetingIds(new Set())
+    }
+  }, [user?.uid])
 
   useEffect(() => {
     if (hasRealEvents && !autoGenerated && !isAIMode && !hasPendingAiTasks && !hasCompletedTasks) {
@@ -263,12 +391,15 @@ export default function BriefingPage() {
   }
 
   const confirmMeetingEvent = async (evt: typeof events[number]) => {
-    if (scheduledMeetingIds.has(evt.id)) return
+    if (scheduledEmailEventIds.has(evt.id)) return
     setConfirmingMeetingId(evt.id)
     setError(null)
 
     try {
-      const start = new Date(Date.now() + 60 * 60 * 1000)
+      const textToParse = `${evt.meta?.subject || ""} ${evt.meta?.snippet || ""} ${evt.title} ${evt.description}`
+      const referenceDate = evt.meta?.sentAt ? new Date(evt.meta.sentAt) : undefined
+      const parsedStart = parseMeetingStartFromText(textToParse, referenceDate)
+      const start = parsedStart ?? new Date(Date.now() + 60 * 60 * 1000)
       const end = new Date(start.getTime() + 30 * 60 * 1000)
       const title = `Meeting: ${(evt.meta?.subject || evt.title.replace("Gmail: ", "") || "Follow-up").slice(0, 60)}`
       const description = evt.description || "Auto-created from meeting email in AI Briefing."
@@ -295,19 +426,49 @@ export default function BriefingPage() {
           }
           throw new Error(data.error || "Failed to create event in Google Calendar.")
         }
+        if (user?.uid && data?.eventId) {
+          const mapKey = `fp_scheduled_meeting_calendar_map:${user.uid}`
+          const existingMapRaw = localStorage.getItem(mapKey)
+          const existingMap = existingMapRaw ? (JSON.parse(existingMapRaw) as Record<string, string>) : {}
+          existingMap[evt.id] = data.eventId as string
+          localStorage.setItem(mapKey, JSON.stringify(existingMap))
+        }
       }
 
-      addEvent({
-        id: `scheduled-${evt.id}`,
-        source: "calendar",
-        icon: "Calendar",
-        title: `Scheduled: ${title.replace("Meeting: ", "")}`,
-        time: "in 1h",
-        description: `${description} • Added to calendar`,
-        type: "success",
-      })
+      setEvents(
+        (() => {
+          const updated = events.map((e) =>
+            e.id === evt.id
+              ? {
+                  ...e,
+                  type: "success" as const,
+                  title: e.title.startsWith("Scheduled: ") ? e.title : `Scheduled: ${e.title.replace(/^Gmail:\s*/, "")}`,
+                }
+              : e,
+          )
+          if (!updated.some((e) => e.id === `scheduled-${evt.id}`)) {
+            updated.unshift({
+              id: `scheduled-${evt.id}`,
+              source: "calendar",
+              icon: "Calendar",
+              title: `Scheduled: ${title.replace("Meeting: ", "")}`,
+              time: toRelativeTime(start),
+              description: `${description} • Added to calendar`,
+              type: "success",
+            })
+          }
+          return updated
+        })(),
+      )
 
-      setScheduledMeetingIds((prev) => new Set(prev).add(evt.id))
+      setScheduledMeetingIds((prev) => {
+        const next = new Set(prev)
+        next.add(evt.id)
+        if (user?.uid) {
+          localStorage.setItem(`fp_scheduled_meetings:${user.uid}`, JSON.stringify(Array.from(next)))
+        }
+        return next
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not confirm meeting event.")
     } finally {
@@ -521,7 +682,7 @@ export default function BriefingPage() {
           <div className="divide-y divide-gray-100">
             {meetingEmailCandidates.map((evt) => {
               const confirming = confirmingMeetingId === evt.id
-              const scheduled = scheduledMeetingIds.has(evt.id)
+              const scheduled = scheduledEmailEventIds.has(evt.id)
               return (
                 <div key={evt.id} className="p-4 flex items-start justify-between gap-4">
                   <div className="min-w-0">

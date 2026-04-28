@@ -45,6 +45,8 @@ export type Event = {
     fromName?: string
     subject?: string
     replyTo?: string
+    snippet?: string
+    sentAt?: string
   }
 }
 

@@ -23,6 +23,7 @@ export default function IntegrationsPage() {
   const [savedGithub, setSavedGithub] = useState("")
   const [fetchStatus, setFetchStatus] = useState<Record<string, "idle" | "loading" | "done" | "error">>({})
   const [lastFetched, setLastFetched] = useState<string | null>(null)
+  const [googleAuthError, setGoogleAuthError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!user?.uid) return
@@ -43,7 +44,26 @@ export default function IntegrationsPage() {
   const fetchAllIntegrations = async () => {
     if (!user?.uid) return
     setIsLoadingIntegrations(true)
+    setGoogleAuthError(null)
     const allEvents: Event[] = []
+    const scheduledKey = `fp_scheduled_meetings:${user.uid}`
+    const scheduledMapKey = `fp_scheduled_meeting_calendar_map:${user.uid}`
+    const scheduledMeetingIds = (() => {
+      try {
+        const raw = localStorage.getItem(scheduledKey)
+        return new Set<string>(raw ? (JSON.parse(raw) as string[]) : [])
+      } catch {
+        return new Set<string>()
+      }
+    })()
+    const scheduledMeetingCalendarMap = (() => {
+      try {
+        const raw = localStorage.getItem(scheduledMapKey)
+        return raw ? (JSON.parse(raw) as Record<string, string>) : {}
+      } catch {
+        return {} as Record<string, string>
+      }
+    })()
 
     // --- Gmail + Calendar (need valid Google access token for *this* Firebase user) ---
     if (session?.accessToken && googleMatchesFirebase) {
@@ -54,7 +74,13 @@ export default function IntegrationsPage() {
         })
         const data = await res.json()
         if (res.ok && data.events) { allEvents.push(...data.events); setStatus("gmail", "done") }
-        else { console.error("Gmail error:", data.error); setStatus("gmail", "error") }
+        else {
+          if (data.code === "SESSION_EXPIRED") {
+            setGoogleAuthError("Google session expired. Disconnect and reconnect Google.")
+          }
+          console.error("Gmail error:", data.error)
+          setStatus("gmail", "error")
+        }
       } catch (e) { console.error(e); setStatus("gmail", "error") }
 
       setStatus("calendar", "loading")
@@ -64,7 +90,13 @@ export default function IntegrationsPage() {
         })
         const data = await res.json()
         if (res.ok && data.events) { allEvents.push(...data.events); setStatus("calendar", "done") }
-        else { console.error("Calendar error:", data.error); setStatus("calendar", "error") }
+        else {
+          if (data.code === "SESSION_EXPIRED") {
+            setGoogleAuthError("Google session expired. Disconnect and reconnect Google.")
+          }
+          console.error("Calendar error:", data.error)
+          setStatus("calendar", "error")
+        }
       } catch (e) { console.error(e); setStatus("calendar", "error") }
     } else if (session && googleMatchesFirebase && !session.accessToken) {
       // Session exists but no token — need to re-auth with proper scopes
@@ -85,8 +117,48 @@ export default function IntegrationsPage() {
     }
 
     if (allEvents.length > 0) {
-      setEvents(allEvents)
-      localStorage.setItem("fa_events", JSON.stringify(allEvents))
+      const fetchedCalendarIds = new Set(
+        allEvents
+          .filter((e) => e.source === "calendar" && e.id.startsWith("cal-"))
+          .map((e) => e.id.replace(/^cal-/, "")),
+      )
+
+      // If user deleted a previously confirmed Google Calendar event, revert that email to warning + reconfirm flow.
+      const effectiveScheduledMeetingIds = new Set(scheduledMeetingIds)
+      const nextScheduledMap = { ...scheduledMeetingCalendarMap }
+      Object.entries(scheduledMeetingCalendarMap).forEach(([gmailEventId, calendarEventId]) => {
+        if (calendarEventId && !fetchedCalendarIds.has(calendarEventId)) {
+          effectiveScheduledMeetingIds.delete(gmailEventId)
+          delete nextScheduledMap[gmailEventId]
+        }
+      })
+      localStorage.setItem(scheduledKey, JSON.stringify(Array.from(effectiveScheduledMeetingIds)))
+      localStorage.setItem(scheduledMapKey, JSON.stringify(nextScheduledMap))
+
+      const normalizedEvents = allEvents.map((evt) => {
+        if (evt.source === "gmail" && effectiveScheduledMeetingIds.has(evt.id)) {
+          return {
+            ...evt,
+            type: "success" as const,
+            title: evt.title.startsWith("Scheduled: ")
+              ? evt.title
+              : `Scheduled: ${evt.title.replace(/^Gmail:\s*/, "")}`,
+          }
+        }
+        return evt
+      })
+
+      // Keep synthetic scheduled calendar events that may not come from external APIs.
+      const existingScheduledCalendarEvents = events.filter(
+        (e) => e.id.startsWith("scheduled-") && effectiveScheduledMeetingIds.has(e.id.replace(/^scheduled-/, "")),
+      )
+      const mergedEvents = [
+        ...normalizedEvents,
+        ...existingScheduledCalendarEvents.filter((e) => !normalizedEvents.some((n) => n.id === e.id)),
+      ]
+
+      setEvents(mergedEvents)
+      localStorage.setItem("fa_events", JSON.stringify(mergedEvents))
     }
 
     const now = new Date().toLocaleTimeString()
@@ -165,6 +237,19 @@ export default function IntegrationsPage() {
             <p className="font-medium">Gmail & Calendar access not granted</p>
             <p className="text-xs mt-0.5 text-yellow-700">Your session doesn't have the required scopes. Disconnect and reconnect Google to grant Gmail + Calendar access.</p>
           </div>
+        </div>
+      )}
+
+      {googleAuthError && (
+        <div className="mb-4 flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-500" />
+          <div>
+            <p className="font-medium">Google authentication error</p>
+            <p className="text-xs mt-0.5 text-red-700">{googleAuthError}</p>
+          </div>
+          <Button size="sm" variant="outline" className="ml-auto shrink-0" onClick={() => signOut({ redirect: false })}>
+            Disconnect Google
+          </Button>
         </div>
       )}
 

@@ -47,8 +47,21 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ events })
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
+    const e = err as { message?: string; response?: { data?: { error?: { message?: string } } } }
+    const msg = e?.response?.data?.error?.message || e?.message || String(err)
     console.error("Calendar fetch error:", msg)
+
+    const lower = msg.toLowerCase()
+    if (lower.includes("invalid authentication credentials") || lower.includes("login required") || lower.includes("invalid_grant")) {
+      return NextResponse.json(
+        {
+          code: "SESSION_EXPIRED",
+          error: "Google session expired. Disconnect and reconnect Google from Integrations.",
+        },
+        { status: 401 },
+      )
+    }
+
     return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

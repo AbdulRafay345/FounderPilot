@@ -5,6 +5,7 @@ import { CheckCircle2, Circle, Plus, Trash2, Tag, Calendar, AlertCircle } from "
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
+import ScheduleEventModal from "@/components/schedule-event-modal"
 import { useAppStore } from "@/lib/store"
 
 export default function TasksPage() {
@@ -36,6 +37,11 @@ export default function TasksPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-gray-900">Founder Tasks</h1>
         <p className="text-gray-500 mt-1">Keep track of your daily execution and high-priority client work.</p>
+        <div className="mt-4">
+          <ScheduleEventModal>
+            <Button variant="outline">Schedule Event</Button>
+          </ScheduleEventModal>
+        </div>
       </div>
 
       {/* Add Task Input */}
@@ -76,6 +82,9 @@ export default function TasksPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        <ScheduleEventModal defaultTitle={task.title}>
+                          <Button variant="outline" size="sm">Schedule Event</Button>
+                        </ScheduleEventModal>
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter ${
                           task.type === "email" ? "bg-blue-50 text-blue-700" :
                           task.type === "rollback" ? "bg-red-50 text-red-700" :

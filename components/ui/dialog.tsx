@@ -6,6 +6,24 @@ import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
+function hasDialogTitle(children: React.ReactNode): boolean {
+  return React.Children.toArray(children).some((child) => {
+    if (!React.isValidElement(child)) return false
+
+    const elementType = child.type as { displayName?: string; name?: string }
+    const typeName = elementType.displayName ?? elementType.name ?? ""
+
+    if (typeName === "DialogTitle") return true
+
+    const childWithChildren = child as React.ReactElement<{ children?: React.ReactNode }>
+    if (childWithChildren.props?.children) {
+      return hasDialogTitle(childWithChildren.props.children)
+    }
+
+    return false
+  })
+}
+
 const Dialog = DialogPrimitive.Root
 
 const DialogTrigger = DialogPrimitive.Trigger
@@ -43,6 +61,11 @@ const DialogContent = React.forwardRef<
       )}
       {...props}
     >
+      {!hasDialogTitle(children) && (
+        <DialogPrimitive.Title className="sr-only">
+          Dialog
+        </DialogPrimitive.Title>
+      )}
       {children}
       <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
         <X className="h-4 w-4" />

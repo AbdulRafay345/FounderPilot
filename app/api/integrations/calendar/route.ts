@@ -53,6 +53,63 @@ export async function GET(req: NextRequest) {
   }
 }
 
+export async function POST(req: NextRequest) {
+  const accessToken = req.headers.get("x-access-token")
+  if (!accessToken) {
+    return NextResponse.json({ error: "No access token" }, { status: 401 })
+  }
+
+  try {
+    const body = await req.json()
+    const title = String(body?.title || "").trim()
+    const description = String(body?.description || "").trim()
+    const location = String(body?.location || "").trim()
+    const startIso = String(body?.start || "")
+    const endIso = String(body?.end || "")
+
+    if (!title || !startIso || !endIso) {
+      return NextResponse.json({ error: "title, start and end are required" }, { status: 400 })
+    }
+
+    const auth = new google.auth.OAuth2()
+    auth.setCredentials({ access_token: accessToken })
+    const calendar = google.calendar({ version: "v3", auth })
+
+    const insertRes = await calendar.events.insert({
+      calendarId: "primary",
+      requestBody: {
+        summary: title,
+        description: description || undefined,
+        location: location || undefined,
+        start: { dateTime: new Date(startIso).toISOString() },
+        end: { dateTime: new Date(endIso).toISOString() },
+      },
+    })
+
+    return NextResponse.json({
+      ok: true,
+      eventId: insertRes.data.id,
+      htmlLink: insertRes.data.htmlLink,
+    })
+  } catch (err) {
+    const e = err as { message?: string; response?: { data?: { error?: { message?: string } } } }
+    const msg = e?.response?.data?.error?.message || e?.message || String(err)
+    console.error("Calendar create error:", msg)
+
+    if (msg.toLowerCase().includes("insufficient authentication scopes")) {
+      return NextResponse.json(
+        {
+          code: "INSUFFICIENT_SCOPE",
+          error: "Google Calendar write permission is missing. Disconnect and reconnect Google from Integrations.",
+        },
+        { status: 403 },
+      )
+    }
+
+    return NextResponse.json({ error: msg }, { status: 500 })
+  }
+}
+
 function getTimeUntil(date: Date): string {
   const now = new Date()
   const diff = Math.floor((date.getTime() - now.getTime()) / 1000)

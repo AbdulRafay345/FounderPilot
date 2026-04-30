@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ results })
   } catch (error) {
     console.error("SerpApi Route Error:", error)
-    return NextResponse.json({ error: "Failed to fetch search results" }, { status: 500 })
+    const message = error instanceof Error ? error.message : "Failed to fetch search results"
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

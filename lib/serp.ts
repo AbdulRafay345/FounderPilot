@@ -8,9 +8,9 @@ export interface SerpSearchResult {
 }
 
 export async function searchMarketData(query: string): Promise<SerpSearchResult[]> {
-  const apiKey = process.env.SERP_API_KEY
+  const apiKey = process.env.SERP_API_KEY || process.env.SERPAPI_API_KEY
   if (!apiKey) {
-    throw new Error("SERP_API_KEY is not configured")
+    throw new Error("SerpApi key is not configured. Set SERP_API_KEY (or SERPAPI_API_KEY) in .env.local.")
   }
 
   const params = new URLSearchParams({
@@ -26,7 +26,8 @@ export async function searchMarketData(query: string): Promise<SerpSearchResult[
     })
 
     if (!response.ok) {
-      throw new Error(`SerpApi error: ${response.statusText}`)
+      const body = await response.text()
+      throw new Error(`SerpApi error (${response.status}): ${body || response.statusText}`)
     }
 
     const data = await response.json()
@@ -40,10 +41,9 @@ export async function searchMarketData(query: string): Promise<SerpSearchResult[
       date: res.date
     }))
 
-    // If it's a shopping query or has price info in snippets, we could extract more
     return results
   } catch (error) {
     console.error("Search error:", error)
-    return []
+    throw error instanceof Error ? error : new Error("Failed to fetch search results from SerpApi")
   }
 }

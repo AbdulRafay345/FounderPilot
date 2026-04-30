@@ -5,16 +5,12 @@ import {
   Search, 
   Globe, 
   TrendingUp, 
-  DollarSign, 
   Loader2, 
   ExternalLink, 
   ArrowRight, 
-  Info, 
-  Zap, 
   ShieldAlert, 
   Target,
-  Sparkles,
-  MessageSquare
+  Sparkles
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -31,6 +27,7 @@ export default function IntelligencePage() {
   const [loading, setLoading] = useState(false)
   const [analysing, setAnalysing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [analysisSummary, setAnalysisSummary] = useState<string | null>(null)
 
   const quickSearches = [
     { label: "LLM Pricing", query: "LLM API pricing comparison 2026 Gemini OpenAI Anthropic" },
@@ -47,10 +44,17 @@ export default function IntelligencePage() {
     try {
       const res = await fetch(`/api/serp?q=${encodeURIComponent(searchQuery)}`)
       const data = await res.json()
-      if (data.error) throw new Error(data.error)
-      setResults(data.results || [])
+      if (!res.ok || data.error) throw new Error(data.error || "Failed to fetch search data")
+      const nextResults = Array.isArray(data.results) ? data.results : []
+      setResults(nextResults)
+      setAnalysisSummary(null)
+      if (nextResults.length === 0) {
+        setError("No results found for this query. Try a more specific search phrase.")
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch data")
+      setResults([])
+      setAnalysisSummary(null)
     } finally {
       setLoading(false)
     }
@@ -59,8 +63,9 @@ export default function IntelligencePage() {
   const analyseResults = async () => {
     if (results.length === 0) return
     setAnalysing(true)
+    setError(null)
     try {
-      // Send results to AI for analysis
+      // Send top results to AI for strategic analysis.
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -71,19 +76,36 @@ export default function IntelligencePage() {
         }),
       })
       const data = await res.json()
-      
-      // Add a new signal based on AI analysis
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "Analysis endpoint failed")
+      }
+
+      const reply = typeof data.reply === "string" ? data.reply.trim() : ""
+      if (!reply) {
+        throw new Error("AI returned an empty analysis")
+      }
+
+      const lowered = reply.toLowerCase()
+      const signalType = lowered.includes("threat")
+        ? "threat"
+        : lowered.includes("opportunity")
+          ? "opportunity"
+          : "news"
+
       addMarketSignal({
         id: `s-${Date.now()}`,
-        type: data.reply.toLowerCase().includes("threat") ? "threat" : "opportunity",
+        type: signalType,
         title: "AI Analysis: Market Shift",
-        description: data.reply.slice(0, 150) + "...",
+        description: reply.length > 150 ? `${reply.slice(0, 150)}...` : reply,
         source: "FounderPilot AI",
         date: "Just now"
       })
+      setAnalysisSummary(reply)
       toast.success("Intelligence signal added to your Radar")
     } catch (err) {
-      toast.error("AI Analysis failed")
+      const message = err instanceof Error ? err.message : "AI analysis failed"
+      setError(message)
+      toast.error(message)
     } finally {
       setAnalysing(false)
     }
@@ -149,6 +171,12 @@ export default function IntelligencePage() {
                   </button>
                 ))}
               </div>
+
+              {error && (
+                <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -198,6 +226,11 @@ export default function IntelligencePage() {
                       <span>New competitor entering the 'Founder stack' space with $2M funding.</span>
                     </li>
                   </ul>
+                  {analysisSummary && (
+                    <div className="rounded-lg border border-white/20 bg-white/5 p-3 text-xs text-gray-200 leading-relaxed">
+                      {analysisSummary}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </div>

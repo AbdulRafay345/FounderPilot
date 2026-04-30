@@ -20,6 +20,119 @@ function toRelativeTime(date: Date): string {
 function parseMeetingStartFromText(text: string, referenceDate?: Date): Date | null {
   const raw = text.toLowerCase()
   const now = referenceDate && !Number.isNaN(referenceDate.getTime()) ? new Date(referenceDate) : new Date()
+  const monthMap: Record<string, number> = {
+    jan: 0, january: 0,
+    feb: 1, february: 1,
+    mar: 2, march: 2,
+    apr: 3, april: 3,
+    may: 4,
+    jun: 5, june: 5,
+    jul: 6, july: 6,
+    aug: 7, august: 7,
+    sep: 8, sept: 8, september: 8,
+    oct: 9, october: 9,
+    nov: 10, november: 10,
+    dec: 11, december: 11,
+  }
+
+  const buildValidDate = (year: number, monthIdx: number, day: number): Date | null => {
+    if (monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) return null
+    const d = new Date(year, monthIdx, day, 10, 0, 0, 0)
+    if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) return null
+    return d
+  }
+
+  const extractExplicitDate = (): Date | null => {
+    if (raw.includes("day after tomorrow")) {
+      const d = new Date(now)
+      d.setDate(d.getDate() + 2)
+      d.setHours(10, 0, 0, 0)
+      return d
+    }
+    if (raw.includes("tomorrow")) {
+      const d = new Date(now)
+      d.setDate(d.getDate() + 1)
+      d.setHours(10, 0, 0, 0)
+      return d
+    }
+    if (raw.includes("today")) {
+      const d = new Date(now)
+      d.setHours(10, 0, 0, 0)
+      return d
+    }
+
+    // "May 12, 2026" or "May 12"
+    const monthDay = raw.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,\s*(\d{4}))?\b/)
+    if (monthDay) {
+      const monthIdx = monthMap[monthDay[1]]
+      const day = Number.parseInt(monthDay[2], 10)
+      const year = monthDay[3] ? Number.parseInt(monthDay[3], 10) : now.getFullYear()
+      const d = buildValidDate(year, monthIdx, day)
+      if (d) return d
+    }
+
+    // "12 May 2026" or "12th May"
+    const dayMonth = raw.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s*,?\s*(\d{4}))?\b/)
+    if (dayMonth) {
+      const day = Number.parseInt(dayMonth[1], 10)
+      const monthIdx = monthMap[dayMonth[2]]
+      const year = dayMonth[3] ? Number.parseInt(dayMonth[3], 10) : now.getFullYear()
+      const d = buildValidDate(year, monthIdx, day)
+      if (d) return d
+    }
+
+    // "2026-05-03" / "2026/05/03"
+    const isoLikeDate = raw.match(/\b(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})\b/)
+    if (isoLikeDate) {
+      const year = Number.parseInt(isoLikeDate[1], 10)
+      const month = Number.parseInt(isoLikeDate[2], 10)
+      const day = Number.parseInt(isoLikeDate[3], 10)
+      const d = buildValidDate(year, month - 1, day)
+      if (d) return d
+    }
+
+    // "03/05/2026", "03-05-2026", "03.05.2026", and short variants.
+    const numericDate = raw.match(/\b(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?\b/)
+    if (numericDate) {
+      const a = Number.parseInt(numericDate[1], 10)
+      const b = Number.parseInt(numericDate[2], 10)
+      const yRaw = numericDate[3]
+      const year = yRaw ? (yRaw.length === 2 ? 2000 + Number.parseInt(yRaw, 10) : Number.parseInt(yRaw, 10)) : now.getFullYear()
+
+      // Unambiguous numeric date.
+      if (a > 12 || b > 12) {
+        const day = a > 12 ? a : b
+        const month = a > 12 ? b : a
+        const d = buildValidDate(year, month - 1, day)
+        if (d) return d
+      } else {
+        // Ambiguous form (e.g. 03/05/2026): evaluate both dd/mm and mm/dd.
+        const ddmm = buildValidDate(year, b - 1, a)
+        const mmdd = buildValidDate(year, a - 1, b)
+
+        if (ddmm && !mmdd) return ddmm
+        if (mmdd && !ddmm) return mmdd
+        if (ddmm && mmdd) {
+          const nowTs = now.getTime()
+          const ddmmFuture = ddmm.getTime() >= nowTs
+          const mmddFuture = mmdd.getTime() >= nowTs
+
+          // Prefer a future date over a past date.
+          if (ddmmFuture && !mmddFuture) return ddmm
+          if (mmddFuture && !ddmmFuture) return mmdd
+
+          // If both are future/past, choose the closer one to now.
+          const ddmmDist = Math.abs(ddmm.getTime() - nowTs)
+          const mmddDist = Math.abs(mmdd.getTime() - nowTs)
+          return ddmmDist <= mmddDist ? ddmm : mmdd
+        }
+      }
+    }
+
+    return null
+  }
+
+  const explicitDate = extractExplicitDate()
 
   const explicitDateMatch = raw.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,\s*\d{4})?(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(am|pm)?)?/)
   if (explicitDateMatch) {
@@ -63,12 +176,12 @@ function parseMeetingStartFromText(text: string, referenceDate?: Date): Date | n
     let hour = hourRaw % 12
     if (ampm === "pm") hour += 12
 
-    const date = new Date(now)
-    if (raw.includes("tomorrow")) {
+    const date = explicitDate ? new Date(explicitDate) : new Date(now)
+    if (!explicitDate && raw.includes("tomorrow")) {
       date.setDate(date.getDate() + 1)
     }
     date.setHours(hour, minuteRaw, 0, 0)
-    if (!raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
+    if (!explicitDate && !raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
       date.setDate(date.getDate() + 1)
     }
     return date
@@ -79,10 +192,10 @@ function parseMeetingStartFromText(text: string, referenceDate?: Date): Date | n
   if (time24Match) {
     const hour = Number.parseInt(time24Match[1], 10)
     const minute = Number.parseInt(time24Match[2], 10)
-    const date = new Date(now)
-    if (raw.includes("tomorrow")) date.setDate(date.getDate() + 1)
+    const date = explicitDate ? new Date(explicitDate) : new Date(now)
+    if (!explicitDate && raw.includes("tomorrow")) date.setDate(date.getDate() + 1)
     date.setHours(hour, minute, 0, 0)
-    if (!raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
+    if (!explicitDate && !raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
       date.setDate(date.getDate() + 1)
     }
     return date
@@ -93,17 +206,17 @@ function parseMeetingStartFromText(text: string, referenceDate?: Date): Date | n
   if (atHourMatch) {
     const hourGuess = Number.parseInt(atHourMatch[1], 10)
     if (hourGuess >= 0 && hourGuess <= 23) {
-      const date = new Date(now)
-      if (raw.includes("tomorrow")) date.setDate(date.getDate() + 1)
+      const date = explicitDate ? new Date(explicitDate) : new Date(now)
+      if (!explicitDate && raw.includes("tomorrow")) date.setDate(date.getDate() + 1)
       date.setHours(hourGuess, 0, 0, 0)
-      if (!raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
+      if (!explicitDate && !raw.includes("tomorrow") && date.getTime() <= now.getTime()) {
         date.setDate(date.getDate() + 1)
       }
       return date
     }
   }
 
-  return null
+  return explicitDate
 }
 
 export default function BriefingPage() {
